@@ -1,0 +1,6 @@
+name: context-policy
+version: 1.0.0
+description: "60% context reminder; leaves 70% branching/rotation to Hermes native compression."
+author: "user"
+provides_hooks:
+  - pre_llm_call
