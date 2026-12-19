@@ -111,6 +111,8 @@ jobs:
           fi
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           hermes --version
+          hermes tools enable web browser terminal file code_execution vision image_gen skills todo memory session_search connections clarify delegation cronjob computer_use
+          hermes tools list
 
       - name: Prepare Linux toolchain
         run: |
