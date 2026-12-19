@@ -15,6 +15,10 @@ on:
         description: "Chain another run after this one"
         required: false
         default: "false"
+      pin_model:
+        description: "Pinned model id (leave default for exact model)"
+        required: false
+        default: "upstage/solar-mini-4-5:free"
   repository_dispatch:
     types: [hermes-agent]
 
@@ -33,6 +37,9 @@ env:
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/state
   PROVIDER: nous
+  PIN_MODEL: ${{ inputs.pin_model || 'upstage/solar-mini-4-5:free' }}
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
 
 jobs:
@@ -60,6 +67,19 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           hermes --version
 
+      - name: Prepare Linux toolchain
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              browser.close()
+          print("playwright chromium ready")
+          PY
+
       - name: Restore Hermes state
         run: |
           set -euo pipefail
@@ -69,12 +89,17 @@ jobs:
               cp -a "$STATE_DIR/$item" "$HERMES_HOME/"
             fi
           done
+          python3 scripts/supabase_sync.py restore
 
       - name: Pick free model
         id: model
         run: |
           set -euo pipefail
-          MODEL=$(python3 scripts/free_model.py)
+          if [ -n "${PIN_MODEL:-}" ]; then
+            MODEL="$PIN_MODEL"
+          else
+            MODEL=$(python3 scripts/free_model.py)
+          fi
           echo "model=$MODEL" >> "$GITHUB_OUTPUT"
           hermes config set model.provider "$PROVIDER"
           hermes config set model.default "$MODEL"
@@ -121,6 +146,7 @@ jobs:
           fi
           git commit -m "chore: gateway state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
           git push origin HEAD
+          python3 scripts/supabase_sync.py save
 
       - name: Chain next run
         if: success() && (github.event_name == 'repository_dispatch' && github.event.client_payload.chain == 'true' || github.event_name == 'workflow_dispatch' && inputs.chain == 'true')
