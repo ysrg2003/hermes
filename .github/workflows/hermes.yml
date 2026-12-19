@@ -73,10 +73,35 @@ jobs:
           restore-keys: |
             toolchain-${{ runner.os }}-
 
+      - name: Resolve Hermes commit
+        id: hermes_commit
+        run: |
+          set -euo pipefail
+          COMMIT=$(gh api repos/NousResearch/hermes-agent/commits/main --jq .sha)
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Hermes install
+        id: hermes_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ github.workspace }}/.hermes/hermes-agent
+            ~/.local/bin/hermes
+          key: hermes-${{ runner.os }}-${{ steps.hermes_commit.outputs.commit }}
+          restore-keys: |
+            hermes-${{ runner.os }}-
+
       - name: Install Hermes
         run: |
           set -euo pipefail
-          curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --no-gateway-service
+          INSTALL_DIR="${{ github.workspace }}/.hermes/hermes-agent"
+          if [ "${{ steps.hermes_cache.outputs.cache-hit }}" = "true" ] && \
+             [ -d "$INSTALL_DIR/.git" ] && \
+             [ "$(git -C "$INSTALL_DIR" rev-parse HEAD)" = "${{ steps.hermes_commit.outputs.commit }}" ]; then
+            echo "Hermes cache hit; skipping install"
+          else
+            curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --no-gateway-service --commit "${{ steps.hermes_commit.outputs.commit }}"
+          fi
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           hermes --version
 
