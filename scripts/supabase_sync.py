@@ -86,23 +86,37 @@ def restore(payload: dict) -> None:
         target.write_bytes(base64.b64decode(encoded))
 
 
+def fallback(reason: str) -> int:
+    print(f"supabase unavailable ({reason}); using state repo fallback")
+    return 0
+
+
 def main() -> int:
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if not configured():
-        print("supabase not configured; skipping")
-        return 0
+        return fallback("not configured")
     if command == "save":
-        api(f"{TABLE}?on_conflict=key", "POST", [{"key": "home", "payload": snapshot()}])
-        print("supabase state saved")
-        return 0
+        try:
+            api(f"{TABLE}?on_conflict=key", "POST", [{"key": "home", "payload": snapshot()}])
+            print("supabase state saved")
+            return 0
+        except RuntimeError as exc:
+            if "Could not find the table" in str(exc) or "404" in str(exc):
+                return fallback("table/schema missing")
+            raise
     if command == "restore":
-        rows = api(f"{TABLE}?key=eq.home&select=payload")
-        if rows:
-            restore(rows[0].get("payload") or {})
-            print("supabase state restored")
-        else:
-            print("supabase state empty; skipping")
-        return 0
+        try:
+            rows = api(f"{TABLE}?key=eq.home&select=payload")
+            if rows:
+                restore(rows[0].get("payload") or {})
+                print("supabase state restored")
+            else:
+                print("supabase state empty; using state repo fallback")
+            return 0
+        except RuntimeError as exc:
+            if "Could not find the table" in str(exc) or "404" in str(exc):
+                return fallback("table/schema missing")
+            raise
     print("usage: supabase_sync.py save|restore", file=sys.stderr)
     return 2
 
