@@ -30,7 +30,7 @@ env:
   MODEL: upstage/solar-mini-4-5:free
   PROVIDER: nous
   MAX_TELEGRAM_MESSAGES: "2"
-  MAX_RUNTIME_SECONDS: ${{ inputs.max_seconds || "1200" }}
+  MAX_RUNTIME_SECONDS: ${{ inputs.max_seconds || '1200' }}
   POLL_INTERVAL_SECONDS: "30"
   TELEGRAM_MESSAGE_BUDGET_SECONDS: "240"
   TELEGRAM_JOB_BUDGET_SECONDS: "300"
