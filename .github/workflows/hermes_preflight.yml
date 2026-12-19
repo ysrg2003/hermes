@@ -1,0 +1,77 @@
+name: Hermes Preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PIN_MODEL: upstage/solar-mini-4-5:free
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout public repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+
+      - name: Install Hermes
+        run: |
+          set -euo pipefail
+          curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --no-gateway-service
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          hermes --version
+
+      - name: Prepare Linux toolchain
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              browser.close()
+          print("playwright chromium ready")
+          PY
+
+      - name: Verify pinned model
+        run: |
+          set -euo pipefail
+          hermes config set model.provider "nous"
+          hermes config set model.default "$PIN_MODEL"
+          echo "model=$PIN_MODEL"
+          python3 - <<'PY'
+          import os
+          model = os.environ["PIN_MODEL"]
+          assert model.endswith(":free"), "pinned model must be a free catalog model"
+          print("model pin ok")
+          PY
+
+      - name: Check Supabase sync (skips if not configured)
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "supabase not configured; skipping restore/save preflight"
+            exit 0
+          fi
+          python3 scripts/supabase_sync.py save
+          python3 scripts/supabase_sync.py restore
+          echo "supabase sync ok"
+
+      - name: Summary
+        run: |
+          set -euo pipefail
+          echo "Hermes: $(hermes --version)"
+          echo "Pinned model: $PIN_MODEL"
+          if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "Supabase: configured"
+          else
+            echo "Supabase: not configured (state repo fallback active)"
+          fi
