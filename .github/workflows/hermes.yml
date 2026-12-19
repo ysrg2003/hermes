@@ -162,6 +162,8 @@ jobs:
           chmod 600 "$HERMES_HOME/.env"
 
       - name: Run Hermes gateway
+        env:
+          STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN }}
         run: |
           set -euo pipefail
           python3 scripts/gateway_loop.py
