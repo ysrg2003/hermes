@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HERMES_HOME" "$WORKSPACE"
-          for item in config.yaml state.db sessions skills memory memories; do
+          for item in config.yaml state.db sessions skills memory memories auth.json; do
             if [ -e "$STATE_DIR/$item" ]; then
               cp -a "$STATE_DIR/$item" "$HERMES_HOME/"
             fi
@@ -89,7 +89,7 @@ jobs:
           if [ ! -d "$STATE_DIR" ]; then
             exit 0
           fi
-          for item in config.yaml state.db sessions skills memory memories; do
+          for item in config.yaml state.db sessions skills memory memories auth.json; do
             if [ -e "$HERMES_HOME/$item" ]; then
               mkdir -p "$STATE_DIR"
               cp -a "$HERMES_HOME/$item" "$STATE_DIR/"
