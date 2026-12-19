@@ -9,6 +9,10 @@ on:
         description: "Manual run reason"
         required: false
         default: "manual"
+      max_seconds:
+        description: "Maximum seconds this run should wait/poll (default 1200)"
+        required: false
+        default: "1200"
 
 permissions:
   contents: read
@@ -26,13 +30,15 @@ env:
   MODEL: upstage/solar-mini-4-5:free
   PROVIDER: nous
   MAX_TELEGRAM_MESSAGES: "2"
+  MAX_RUNTIME_SECONDS: ${{ inputs.max_seconds || "1200" }}
+  POLL_INTERVAL_SECONDS: "30"
   TELEGRAM_MESSAGE_BUDGET_SECONDS: "240"
   TELEGRAM_JOB_BUDGET_SECONDS: "300"
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 28
     steps:
       - name: Checkout public repo
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
