@@ -41,7 +41,7 @@ MESSAGE_BUDGET = int(os.environ.get("TELEGRAM_MESSAGE_BUDGET_SECONDS", "240"))
 JOB_BUDGET = int(os.environ.get("TELEGRAM_JOB_BUDGET_SECONDS", "300"))
 MAX_JOB_ATTEMPTS = int(os.environ.get("MAX_JOB_ATTEMPTS", "3"))
 
-MAX_RUNTIME_SECONDS = int(os.environ.get("MAX_RUNTIME_SECONDS", "1200"))
+MAX_RUNTIME_SECONDS = int(os.environ.get("MAX_RUNTIME_SECONDS", "19800"))
 POLL_INTERVAL_SECONDS = int(os.environ.get("POLL_INTERVAL_SECONDS", "30"))
 
 RUN_TS = dt.datetime.now(dt.timezone.utc)
