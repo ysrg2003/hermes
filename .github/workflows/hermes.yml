@@ -46,6 +46,9 @@ env:
   SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
   STATE_SAVE_SECONDS: ${{ inputs.state_save_seconds || '300' }}
+  CONTEXT_MAX_TOKENS: "200000"
+  CONTEXT_WARN_PERCENT: "60"
+  CONTEXT_BRANCH_PERCENT: "70"
 
 jobs:
   run:
@@ -113,6 +116,15 @@ jobs:
           hermes --version
           hermes tools enable web browser terminal file code_execution vision image_gen skills todo memory session_search connections clarify delegation cronjob computer_use
           hermes tools list
+
+      - name: Configure native context policy
+        run: |
+          set -euo pipefail
+          mkdir -p "$HERMES_HOME/plugins/context-policy"
+          cp -r plugins/context-policy/. "$HERMES_HOME/plugins/context-policy/"
+          hermes plugins enable context-policy
+          hermes config set compression.threshold "0.70"
+          hermes config get compression.threshold
 
       - name: Prepare Linux toolchain
         run: |
