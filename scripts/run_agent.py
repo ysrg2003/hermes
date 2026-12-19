@@ -12,6 +12,7 @@ and errors go to a log file inside the private state repo.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -254,6 +255,17 @@ def scrubbed_env() -> dict[str, str]:
     return env
 
 
+def session_key(prefix: str, chat_id: str | int) -> str:
+    """Stable per-chat session scoped to the current provider/model.
+
+    Hermes refuses to resume a session when --provider/--model differ from the
+    session's launch policy, so include them in the key instead of resuming a
+    session created by an older model.
+    """
+    digest = hashlib.sha256(f"{MODEL}|{PROVIDER}".encode("utf-8")).hexdigest()[:12]
+    return f"{prefix}-{chat_id}-{digest}"
+
+
 def run_hermes(prompt: str, session: str | None = None, budget: int = MESSAGE_BUDGET) -> str:
     cmd = [
         HERMES,
@@ -347,7 +359,7 @@ def run_job(job: dict, job_state: dict) -> str:
     budget = int(job.get("budget_seconds", JOB_BUDGET))
     debug(f"job id={job_id} schedule={job.get('schedule')} chars={len(prompt)} chat={chat_id}")
 
-    reply = run_hermes(prompt, session=f"job-{safe_id}", budget=budget)
+    reply = run_hermes(prompt, session=session_key("job", safe_id), budget=budget)
     if chat_id:
         send_message(chat_id, reply)
     else:
@@ -421,7 +433,7 @@ def process_messages(state: dict) -> tuple[int, int]:
         chat_id = item["chat_id"]
         message_id = item.get("message_id")
         text = item.get("text", "")
-        session = f"tg-{chat_id}"
+        session = session_key("tg", chat_id)
         try:
             reply = run_hermes(text, session=session, budget=MESSAGE_BUDGET)
             send_message(chat_id, reply)
