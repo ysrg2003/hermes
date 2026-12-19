@@ -1,0 +1,7 @@
+{
+  "id": "daily-status",
+  "enabled": true,
+  "schedule": "0 9 * * *",
+  "prompt": "Write a short, useful status note for this agent. Inspect the workspace, mention anything notable, and do not take destructive actions.",
+  "chat_id": null
+}
