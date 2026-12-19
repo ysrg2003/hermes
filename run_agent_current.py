@@ -52,8 +52,6 @@ JOB_BUDGET = int(os.environ.get("TELEGRAM_JOB_BUDGET_SECONDS", "300"))
 MAX_JOB_ATTEMPTS = int(os.environ.get("MAX_JOB_ATTEMPTS", "3"))
 TASK_STATE_PATH = STATE / "task_state.json"
 CONTEXT_MAX_TOKENS = int(os.environ.get("CONTEXT_MAX_TOKENS", "0") or 0)
-CONTEXT_WARN_PERCENT = int(os.environ.get("CONTEXT_WARN_PERCENT", "60") or 60)
-CONTEXT_BRANCH_PERCENT = int(os.environ.get("CONTEXT_BRANCH_PERCENT", "70") or 70)
 
 MAX_RUNTIME_SECONDS = int(os.environ.get("MAX_RUNTIME_SECONDS", "19800"))
 POLL_INTERVAL_SECONDS = int(os.environ.get("POLL_INTERVAL_SECONDS", "30"))
