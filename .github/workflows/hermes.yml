@@ -19,6 +19,10 @@ on:
         description: "Pinned model id (leave default for exact model)"
         required: false
         default: "upstage/solar-mini-4-5:free"
+      state_save_seconds:
+        description: "Seconds between periodic state saves"
+        required: false
+        default: "300"
   repository_dispatch:
     types: [hermes-agent]
 
@@ -41,7 +45,7 @@ env:
   SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
   SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
-  STATE_SAVE_SECONDS: "300"
+  STATE_SAVE_SECONDS: ${{ inputs.state_save_seconds || '300' }}
 
 jobs:
   run:
