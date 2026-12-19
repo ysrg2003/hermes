@@ -286,10 +286,8 @@ def run_hermes(prompt: str, session: str | None = None, budget: int = MESSAGE_BU
         "12",
         "--yolo",
     ]
-    if session:
-        # Always create a fresh session: Hermes refuses to resume when CLI
-        # overrides differ from the session launch policy.
-        cmd += ["--continue", f"{session}-{uuid.uuid4().hex[:8]}", "--create-if-missing"]
+    # Deliberately no --continue: Hermes refuses to resume when CLI overrides
+    # differ from the session launch policy, which broke Telegram replies.
     cmd += ["-q", prompt]
 
     env = scrubbed_env()
