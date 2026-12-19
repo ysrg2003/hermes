@@ -51,7 +51,7 @@ jobs:
           repository: ysrg2003/hermes-state
           token: ${{ secrets.STATE_REPO_TOKEN }}
           path: state
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Install Hermes
         run: |
@@ -120,7 +120,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: gateway state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
-          git push "https://x-access-token:***" HEAD
+          git push origin HEAD
 
       - name: Chain next run
         if: success() && (github.event_name == 'repository_dispatch' && github.event.client_payload.chain == 'true' || github.event_name == 'workflow_dispatch' && inputs.chain == 'true')
