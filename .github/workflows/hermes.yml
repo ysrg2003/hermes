@@ -8,7 +8,7 @@ on:
         required: false
         default: "manual"
       max_seconds:
-        description: "Maximum seconds this run should wait/poll (default 19800)"
+        description: "Gateway block seconds (default 19800)"
         required: false
         default: "19800"
       chain:
@@ -32,13 +32,8 @@ env:
   HERMES_HOME: ${{ github.workspace }}/.hermes
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/state
-  MODEL: upstage/solar-mini-4-5:free
   PROVIDER: nous
-  MAX_TELEGRAM_MESSAGES: "2"
-  MAX_RUNTIME_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
-  POLL_INTERVAL_SECONDS: "30"
-  TELEGRAM_MESSAGE_BUDGET_SECONDS: "240"
-  TELEGRAM_JOB_BUDGET_SECONDS: "300"
+  GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
 
 jobs:
   run:
@@ -61,12 +56,9 @@ jobs:
       - name: Install Hermes
         run: |
           set -euo pipefail
-          curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --skip-browser --no-gateway-service
+          curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --no-gateway-service
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/hermes" --version
-
-      - name: Install Python helpers
-        run: python3 -m pip install --quiet croniter
+          hermes --version
 
       - name: Restore Hermes state
         run: |
@@ -77,19 +69,32 @@ jobs:
               cp -a "$STATE_DIR/$item" "$HERMES_HOME/"
             fi
           done
-          if [ ! -f "$HERMES_HOME/config.yaml" ]; then
-            hermes config set model.provider "$PROVIDER"
-            hermes config set model.default "$MODEL"
-          fi
 
-      - name: Run agent
+      - name: Pick free model
+        id: model
+        run: |
+          set -euo pipefail
+          MODEL=$(python3 scripts/free_model.py)
+          echo "model=$MODEL" >> "$GITHUB_OUTPUT"
+          hermes config set model.provider "$PROVIDER"
+          hermes config set model.default "$MODEL"
+
+      - name: Configure Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          NOUS_PORTAL_API_KEY: ${{ secrets.NOUS_PORTAL_API_KEY }}
           ALLOWED_CHAT_ID: ${{ vars.ALLOWED_CHAT_ID }}
         run: |
           set -euo pipefail
-          python3 scripts/run_agent.py
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then echo "missing TELEGRAM_BOT_TOKEN"; exit 1; fi
+          if [ -z "${ALLOWED_CHAT_ID:-}" ]; then echo "missing ALLOWED_CHAT_ID"; exit 1; fi
+          umask 077
+          printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_ALLOWED_USERS=%s\n' "$TELEGRAM_BOT_TOKEN" "$ALLOWED_CHAT_ID" > "$HERMES_HOME/.env"
+          chmod 600 "$HERMES_HOME/.env"
+
+      - name: Run Hermes gateway
+        run: |
+          set -euo pipefail
+          python3 scripts/gateway_loop.py
 
       - name: Save Hermes state
         if: always()
@@ -114,13 +119,17 @@ jobs:
             echo "No state changes."
             exit 0
           fi
-          git commit -m "chore: state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
-          git push "https://x-access-token:${STATE_REPO_TOKEN}@github.com/ysrg2003/hermes-state.git" HEAD
+          git commit -m "chore: gateway state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
+          git push "https://x-access-token:*** HEAD
 
       - name: Chain next run
         if: success() && (github.event_name == 'repository_dispatch' && github.event.client_payload.chain == 'true' || github.event_name == 'workflow_dispatch' && inputs.chain == 'true')
         run: |
           set -euo pipefail
-          gh api repos/${{ github.repository }}/dispatches             --method POST             -f event_type=hermes-agent             -f client_payload[max_seconds]=19800             -f client_payload[chain]=true
+          gh api repos/${{ github.repository }}/dispatches \
+            --method POST \
+            -f event_type=hermes-agent \
+            -f client_payload[max_seconds]=19800 \
+            -f client_payload[chain]=true
         env:
           GH_TOKEN: ${{ github.token }}
