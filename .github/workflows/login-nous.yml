@@ -1,0 +1,58 @@
+name: Nous OAuth Login
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nous-login
+  cancel-in-progress: false
+
+env:
+  HERMES_HOME: ${{ github.workspace }}/.hermes
+  STATE_DIR: ${{ github.workspace }}/state
+
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout public repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Checkout private state repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ysrg2003/hermes-state
+          token: ${{ secrets.STATE_REPO_TOKEN }}
+          path: state
+          persist-credentials: false
+
+      - name: Install Hermes
+        run: |
+          set -euo pipefail
+          curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --skip-browser --no-gateway-service
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Sign in to Nous Portal
+        run: |
+          set -euo pipefail
+          mkdir -p "$HERMES_HOME" "$STATE_DIR"
+          # This blocks until you authorize the device code shown in the log.
+          hermes auth add nous --type oauth --no-browser --timeout 900 2>&1 | tee login.log
+          test -f "$HERMES_HOME/auth.json"
+
+      - name: Save auth.json
+        env:
+          STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp "$HERMES_HOME/auth.json" "$STATE_DIR/auth.json"
+          cd "$STATE_DIR"
+          git config user.name "hermes-oauth-bot"
+          git config user.email "hermes-oauth-bot@users.noreply.github.com"
+          git add auth.json
+          git commit -m "chore: Nous OAuth auth"
+          git push "https://x-access-token:${STATE_REPO_TOKEN}@github.com/ysrg2003/hermes-state.git" HEAD
