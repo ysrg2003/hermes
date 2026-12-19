@@ -1,0 +1,30 @@
+name: Hermes Keepalive
+
+on:
+  schedule:
+    - cron: "0 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Touch heartbeat
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > heartbeat.txt
+          git config user.name "hermes-keepalive"
+          git config user.email "hermes-keepalive@users.noreply.github.com"
+          git add heartbeat.txt
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore: monthly keepalive"
+          git push
