@@ -104,4 +104,4 @@ jobs:
             exit 0
           fi
           git commit -m "chore: state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
-          git push "https://x-access-token:${STATE_REPO_TOKEN}" HEAD
+          git push "https://x-access-token:${STATE_REPO_TOKEN}@github.com/ysrg2003/hermes-state.git" HEAD
