@@ -1,0 +1,107 @@
+name: Hermes Agent
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Manual run reason"
+        required: false
+        default: "manual"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hermes-agent
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PUBLIC_REPO: ${{ github.workspace }}
+  HERMES_HOME: ${{ github.workspace }}/.hermes
+  WORKSPACE: ${{ github.workspace }}
+  STATE_DIR: ${{ github.workspace }}/state
+  MODEL: upstage/solar-mini-4-5:free
+  PROVIDER: nous
+  MAX_TELEGRAM_MESSAGES: "2"
+  TELEGRAM_MESSAGE_BUDGET_SECONDS: "240"
+  TELEGRAM_JOB_BUDGET_SECONDS: "300"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout public repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+
+      - name: Checkout private state repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ysrg2003/hermes-state
+          token: ${{ secrets.STATE_REPO_TOKEN }}
+          path: state
+          persist-credentials: false
+
+      - name: Install Hermes
+        run: |
+          set -euo pipefail
+          curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --skip-browser --no-gateway-service
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/hermes" --version
+
+      - name: Install Python helpers
+        run: python3 -m pip install --quiet croniter
+
+      - name: Restore Hermes state
+        run: |
+          set -euo pipefail
+          mkdir -p "$HERMES_HOME" "$WORKSPACE"
+          for item in config.yaml state.db sessions skills memory memories; do
+            if [ -e "$STATE_DIR/$item" ]; then
+              cp -a "$STATE_DIR/$item" "$HERMES_HOME/"
+            fi
+          done
+          if [ ! -f "$HERMES_HOME/config.yaml" ]; then
+            hermes config set model.provider "$PROVIDER"
+            hermes config set model.default "$MODEL"
+          fi
+
+      - name: Run agent
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          NOUS_PORTAL_API_KEY: ${{ secrets.NOUS_PORTAL_API_KEY }}
+          ALLOWED_CHAT_ID: ${{ vars.ALLOWED_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          python3 scripts/run_agent.py
+
+      - name: Save Hermes state
+        if: always()
+        env:
+          STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "$STATE_DIR" ]; then
+            exit 0
+          fi
+          for item in config.yaml state.db sessions skills memory memories; do
+            if [ -e "$HERMES_HOME/$item" ]; then
+              mkdir -p "$STATE_DIR"
+              cp -a "$HERMES_HOME/$item" "$STATE_DIR/"
+            fi
+          done
+          cd "$STATE_DIR"
+          git config user.name "hermes-state-bot"
+          git config user.email "hermes-state-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No state changes."
+            exit 0
+          fi
+          git commit -m "chore: state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
+          git push "https://x-access-token:${STATE_REPO_TOKEN}" HEAD
