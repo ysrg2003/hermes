@@ -440,10 +440,62 @@ def process_messages(state: dict) -> tuple[int, int]:
     return processed, failures
 
 
+CATALOG_URL = "https://inference-api.nousresearch.com/v1/models"
+
+
+def choose_free_model():
+    """Pick a currently-free Nous model from the public catalog.
+
+    Returns (model_id, source).  If the catalog cannot be read, falls back to
+    the workflow's MODEL env only when it looks free; otherwise returns None.
+    """
+    try:
+        with urllib.request.urlopen(CATALOG_URL, timeout=30) as response:
+            payload = json.load(response)
+        data = payload.get("data", [])
+    except Exception as exc:
+        debug(f"model catalog error: {exc}")
+        fallback = os.environ.get("MODEL", "").strip()
+        return (fallback or None), "catalog_error_fallback"
+
+    free = []
+    for item in data:
+        model_id = item.get("id", "")
+        pricing = item.get("pricing") or {}
+        try:
+            prompt_price = float(pricing.get("prompt") or 0)
+            completion_price = float(pricing.get("completion") or 0)
+        except (TypeError, ValueError):
+            prompt_price = 0.0
+            completion_price = 0.0
+        if model_id.endswith(":free") or (prompt_price == 0 and completion_price == 0):
+            free.append(model_id)
+
+    free = sorted(set(free))
+    preferred = [m for m in free if m == "upstage/solar-mini-4-5:free"]
+    if preferred:
+        return preferred[0], "catalog"
+    if free:
+        return free[0], "catalog"
+    return None, "none"
+
+
 def main() -> int:
     STATE.mkdir(parents=True, exist_ok=True)
     WORKSPACE.mkdir(parents=True, exist_ok=True)
     status("hermes_actions=starting")
+
+    global MODEL
+    model, source = choose_free_model()
+    if model is None:
+        status("no_free_model=1")
+        return 2
+    MODEL = model
+    status(f"model={model} source={source}")
+
+    if not (HERMES_HOME / "auth.json").exists() and not os.environ.get("NOUS_PORTAL_API_KEY", "").strip():
+        status("nous_auth_missing=1")
+        return 3
 
     telegram_state = load_json(
         STATE / "telegram-state.json",
