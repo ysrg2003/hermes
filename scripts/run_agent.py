@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,6 +40,9 @@ MAX_MESSAGES = int(os.environ.get("MAX_TELEGRAM_MESSAGES", "2"))
 MESSAGE_BUDGET = int(os.environ.get("TELEGRAM_MESSAGE_BUDGET_SECONDS", "240"))
 JOB_BUDGET = int(os.environ.get("TELEGRAM_JOB_BUDGET_SECONDS", "300"))
 MAX_JOB_ATTEMPTS = int(os.environ.get("MAX_JOB_ATTEMPTS", "3"))
+
+MAX_RUNTIME_SECONDS = int(os.environ.get("MAX_RUNTIME_SECONDS", "1200"))
+POLL_INTERVAL_SECONDS = int(os.environ.get("POLL_INTERVAL_SECONDS", "30"))
 
 RUN_TS = dt.datetime.now(dt.timezone.utc)
 LOG_DIR = STATE / "logs"
@@ -480,23 +484,7 @@ def choose_free_model():
     return None, "none"
 
 
-def main() -> int:
-    STATE.mkdir(parents=True, exist_ok=True)
-    WORKSPACE.mkdir(parents=True, exist_ok=True)
-    status("hermes_actions=starting")
-
-    global MODEL
-    model, source = choose_free_model()
-    if model is None:
-        status("no_free_model=1")
-        return 2
-    MODEL = model
-    status(f"model={model} source={source}")
-
-    if not (HERMES_HOME / "auth.json").exists() and not os.environ.get("NOUS_PORTAL_API_KEY", "").strip():
-        status("nous_auth_missing=1")
-        return 3
-
+def run_cycle() -> None:
     telegram_state = load_json(
         STATE / "telegram-state.json",
         {"offset": 0, "pending": [], "failed": []},
@@ -524,10 +512,45 @@ def main() -> int:
         status("jobs_error=1")
         debug(f"jobs failed: {exc}")
 
+
+def main() -> int:
+    STATE.mkdir(parents=True, exist_ok=True)
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    status("hermes_actions=starting")
+
+    global MODEL
+    model, source = choose_free_model()
+    if model is None:
+        status("no_free_model=1")
+        return 2
+    MODEL = model
+    status(f"model={model} source={source}")
+
+    if not (HERMES_HOME / "auth.json").exists() and not os.environ.get("NOUS_PORTAL_API_KEY", "").strip():
+        status("nous_auth_missing=1")
+        return 3
+
+    started = time.monotonic()
+    status(
+        "long_poll_start "
+        f"max_seconds={MAX_RUNTIME_SECONDS} "
+        f"interval={POLL_INTERVAL_SECONDS}"
+    )
+    cycle = 0
+    while True:
+        cycle += 1
+        status(f"cycle={cycle} elapsed={int(time.monotonic() - started)}")
+        run_cycle()
+        if time.monotonic() - started >= MAX_RUNTIME_SECONDS:
+            break
+        time.sleep(POLL_INTERVAL_SECONDS)
+
+    state = load_json(STATE / "telegram-state.json", {"pending": [], "failed": []})
     status(
         "hermes_actions=done "
-        f"pending={len(telegram_state.get('pending', []))} "
-        f"failed={len(telegram_state.get('failed', []))}"
+        f"pending={len(state.get('pending', []))} "
+        f"failed={len(state.get('failed', []))} "
+        f"cycles={cycle}"
     )
     return 0
 
