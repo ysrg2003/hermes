@@ -9,6 +9,7 @@ HOME = Path(os.environ["HERMES_HOME"])
 STATE = Path(os.environ["STATE_DIR"])
 MAX_SECONDS = int(os.environ.get("GATEWAY_MAX_SECONDS", "19800"))
 POLL_SECONDS = int(os.environ.get("GATEWAY_POLL_SECONDS", "30"))
+STATE_SAVE_SECONDS = int(os.environ.get("STATE_SAVE_SECONDS", "300"))
 LOG_DIR = STATE / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_PATH = LOG_DIR / "gateway.log"
@@ -20,6 +21,7 @@ def log(message: str) -> None:
 
 def main() -> int:
     started = time.monotonic()
+    last_save = started
     process: subprocess.Popen | None = None
     restarts = 0
     log(f"start budget={MAX_SECONDS}s hmes={HERMES}")
@@ -60,6 +62,14 @@ def main() -> int:
             log_handle.close()
 
         time.sleep(POLL_SECONDS)
+        if time.monotonic() - last_save >= STATE_SAVE_SECONDS:
+            log("periodic state save")
+            subprocess.run(
+                ["bash", str(Path(__file__).with_name("save_hermes_state.sh"))],
+                env=os.environ.copy(),
+                check=False,
+            )
+            last_save = time.monotonic()
         log(f"alive={process.poll() is None} uptime={int(time.monotonic() - started)}s")
 
     log("done")
