@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import uuid
 import os
 import re
 import subprocess
@@ -286,7 +287,9 @@ def run_hermes(prompt: str, session: str | None = None, budget: int = MESSAGE_BU
         "--yolo",
     ]
     if session:
-        cmd += ["--continue", session, "--create-if-missing"]
+        # Always create a fresh session: Hermes refuses to resume when CLI
+        # overrides differ from the session launch policy.
+        cmd += ["--continue", f"{session}-{uuid.uuid4().hex[:8]}", "--create-if-missing"]
     cmd += ["-q", prompt]
 
     env = scrubbed_env()
@@ -420,6 +423,11 @@ def process_jobs() -> int:
 
 def process_messages(state: dict) -> tuple[int, int]:
     pending = state.get("pending", [])
+    # Retry messages that failed before a runner fix.
+    for item in state.get("failed", []):
+        item["attempts"] = 0
+        pending.append(item)
+    state["failed"] = []
     if not pending:
         return 0, 0
 
