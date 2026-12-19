@@ -146,7 +146,7 @@ jobs:
           fi
           git commit -m "chore: gateway state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
           git push origin HEAD
-          python3 scripts/supabase_sync.py save
+          python3 "$PUBLIC_REPO/scripts/supabase_sync.py" save
 
       - name: Chain next run
         if: success() && (github.event_name == 'repository_dispatch' && github.event.client_payload.chain == 'true' || github.event_name == 'workflow_dispatch' && inputs.chain == 'true')
