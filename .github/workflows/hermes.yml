@@ -1,8 +1,6 @@
 name: Hermes Agent
 
 on:
-  schedule:
-    - cron: "*/25 * * * *"
   workflow_dispatch:
     inputs:
       reason:
@@ -10,12 +8,19 @@ on:
         required: false
         default: "manual"
       max_seconds:
-        description: "Maximum seconds this run should wait/poll (default 1200)"
+        description: "Maximum seconds this run should wait/poll (default 19800)"
         required: false
-        default: "1200"
+        default: "19800"
+      chain:
+        description: "Chain another run after this one"
+        required: false
+        default: "false"
+  repository_dispatch:
+    types: [hermes-agent]
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 concurrency:
   group: hermes-agent
@@ -30,7 +35,7 @@ env:
   MODEL: upstage/solar-mini-4-5:free
   PROVIDER: nous
   MAX_TELEGRAM_MESSAGES: "2"
-  MAX_RUNTIME_SECONDS: ${{ inputs.max_seconds || '1200' }}
+  MAX_RUNTIME_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
   POLL_INTERVAL_SECONDS: "30"
   TELEGRAM_MESSAGE_BUDGET_SECONDS: "240"
   TELEGRAM_JOB_BUDGET_SECONDS: "300"
@@ -38,7 +43,7 @@ env:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 360
     steps:
       - name: Checkout public repo
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -111,3 +116,11 @@ jobs:
           fi
           git commit -m "chore: state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
           git push "https://x-access-token:${STATE_REPO_TOKEN}@github.com/ysrg2003/hermes-state.git" HEAD
+
+      - name: Chain next run
+        if: success() && (github.event_name == 'repository_dispatch' && github.event.client_payload.chain == 'true' || github.event_name == 'workflow_dispatch' && inputs.chain == 'true')
+        run: |
+          set -euo pipefail
+          gh api repos/${{ github.repository }}/dispatches             --method POST             -f event_type=hermes-agent             -f client_payload[max_seconds]=19800             -f client_payload[chain]=true
+        env:
+          GH_TOKEN: ${{ github.token }}
