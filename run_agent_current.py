@@ -25,6 +25,14 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+try:
+    from context_guard import evaluate_usage, write_handoff
+except ImportError:  # pragma: no cover - when run from an installed copy
+    evaluate_usage = None  # type: ignore[assignment]
+    write_handoff = None  # type: ignore[assignment]
+
 try:
     from croniter import croniter
 except ImportError:  # pragma: no cover
@@ -43,6 +51,9 @@ MESSAGE_BUDGET = int(os.environ.get("TELEGRAM_MESSAGE_BUDGET_SECONDS", "240"))
 JOB_BUDGET = int(os.environ.get("TELEGRAM_JOB_BUDGET_SECONDS", "300"))
 MAX_JOB_ATTEMPTS = int(os.environ.get("MAX_JOB_ATTEMPTS", "3"))
 TASK_STATE_PATH = STATE / "task_state.json"
+CONTEXT_MAX_TOKENS = int(os.environ.get("CONTEXT_MAX_TOKENS", "0") or 0)
+CONTEXT_WARN_PERCENT = int(os.environ.get("CONTEXT_WARN_PERCENT", "60") or 60)
+CONTEXT_BRANCH_PERCENT = int(os.environ.get("CONTEXT_BRANCH_PERCENT", "70") or 70)
 
 MAX_RUNTIME_SECONDS = int(os.environ.get("MAX_RUNTIME_SECONDS", "19800"))
 POLL_INTERVAL_SECONDS = int(os.environ.get("POLL_INTERVAL_SECONDS", "30"))
@@ -276,50 +287,48 @@ def scrubbed_env() -> dict[str, str]:
     return env
 
 
-def session_key(prefix: str, chat_id: str | int) -> str:
-    """Stable per-chat session scoped to the current provider/model.
+def session_key(prefix: str, chat_id: str | int, branch: int = 0) -> str:
+    """Stable per-chat session scoped to the current provider/model and branch."""
+    digest = hashlib.sha256(f"{MODEL}|{PROVIDER}|{branch}".encode("utf-8")).hexdigest()[:12]
+    return f"{prefix}-{chat_id}-{branch}-{digest}"
 
-    Hermes refuses to resume a session when --provider/--model differ from the
-    session's launch policy, so include them in the key instead of resuming a
-    session created by an older model.
+
+def run_hermes(
+    prompt: str,
+    session: str | None = None,
+    budget: int = MESSAGE_BUDGET,
+) -> tuple[str, dict]:
+    """Run one Hermes turn and return (reply, usage).
+
+    Usage is written by Hermes' `--usage-file` so the context guard can measure
+    the real input pressure for this turn instead of guessing from characters.
     """
-    digest = hashlib.sha256(f"{MODEL}|{PROVIDER}".encode("utf-8")).hexdigest()[:12]
-    return f"{prefix}-{chat_id}-{digest}"
-
-
-def run_hermes(prompt: str, session: str | None = None, budget: int = MESSAGE_BUDGET) -> str:
+    usage_path = STATE / "logs" / f"usage-{os.getpid()}-{uuid.uuid4().hex[:8]}.json"
+    usage_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         HERMES,
-        "chat",
-        "--oneshot",
-        "-Q",
-        "--in",
-        str(WORKSPACE),
-        "--no-restore-cwd",
+        "--usage-file",
+        str(usage_path),
+        "-z",
+        prompt,
         "--provider",
         PROVIDER,
         "--model",
         MODEL,
-        "--run-budget",
-        str(budget),
-        "--max-turns",
-        "12",
         "--yolo",
     ]
     # Deliberately no --continue: Hermes refuses to resume when CLI overrides
     # differ from the session launch policy, which broke Telegram replies.
-    cmd += ["-q", prompt]
-
-    env = scrubbed_env()
-    # Do not log the full argv: it contains the model API key handling.
-    debug(f"hermes session={session} budget={budget} prompt_chars={len(prompt)}")
+    # `session` is kept for callers that need the stable key; the branch key is
+    # baked into the session name by the caller.
+    debug(f"hermes budget={budget} prompt_chars={len(prompt)} usage={usage_path.name}")
     try:
         result = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
             timeout=budget + 60,
-            env=env,
+            env=scrubbed_env(),
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
@@ -332,7 +341,10 @@ def run_hermes(prompt: str, session: str | None = None, budget: int = MESSAGE_BU
     output = (result.stdout or "").strip()
     if not output:
         raise RuntimeError("hermes returned empty output")
-    return output
+    usage = load_json(usage_path, {})
+    if not isinstance(usage, dict):
+        usage = {}
+    return output, usage
 
 
 # ---------------------------------------------------------------------------
@@ -439,6 +451,66 @@ def process_jobs() -> int:
 # ---------------------------------------------------------------------------
 
 
+def handoff_prompt(chat_id: str | int, state: dict) -> str:
+    handoff = state.get("handoffs", {}).get(str(chat_id))
+    if not handoff:
+        return ""
+    lines = [
+        "",
+        "HANDOFF FROM THE PREVIOUS BRANCH",
+        f"branch: {handoff.get('branch')}",
+        f"context: {handoff.get('context_percent')}% of {handoff.get('context_max')} tokens",
+    ]
+    if handoff.get("goal"):
+        lines.append(f"goal: {handoff['goal']}")
+    if handoff.get("current_step"):
+        lines.append(f"current_step: {handoff['current_step']}")
+    if handoff.get("decisions"):
+        lines.append("decisions: " + " | ".join(str(x) for x in handoff["decisions"]))
+    if handoff.get("files"):
+        lines.append("files: " + " | ".join(str(x) for x in handoff["files"]))
+    if handoff.get("next_step"):
+        lines.append(f"next_step: {handoff['next_step']}")
+    if handoff.get("blockers"):
+        lines.append("blockers: " + " | ".join(str(x) for x in handoff["blockers"]))
+    lines.append("Continue from this state; do not repeat completed work.")
+    return "\n".join(lines)
+
+
+def branch_context(
+    chat_id: str | int,
+    usage: dict,
+    state: dict,
+    current_text: str,
+) -> dict:
+    branch = int(state.get("branches", {}).get(str(chat_id), 0)) + 1
+    path = STATE / "handoffs" / f"{chat_id}-{branch}.json"
+    task = load_task_state()
+    entry = task.get(f"{chat_id}:", {}) or {}
+    # The current Telegram entry is keyed by message id; fall back to its text.
+    current_step = current_text[:1000]
+    for key, item in task.items():
+        if str(item.get("chat_id")) == str(chat_id) and item.get("status") in {"running", "done"}:
+            current_step = str(item.get("text") or current_step)[:1000]
+            break
+    record = write_handoff(
+        path,
+        chat_id=chat_id,
+        branch=branch,
+        usage=usage,
+        maximum=CONTEXT_MAX_TOKENS,
+        goal=str(entry.get("goal") or current_text[:500]),
+        current_step=current_step,
+        decisions=entry.get("decisions") if isinstance(entry.get("decisions"), list) else [],
+        files=entry.get("files") if isinstance(entry.get("files"), list) else [],
+        next_step="Continue from the last completed step and the handoff above.",
+        blockers=entry.get("blockers") if isinstance(entry.get("blockers"), list) else [],
+    )
+    state.setdefault("branches", {})[str(chat_id)] = branch
+    state.setdefault("handoffs", {})[str(chat_id)] = record
+    return record
+
+
 def process_messages(state: dict) -> tuple[int, int]:
     pending = state.get("pending", [])
     # Retry messages that failed before a runner fix.
@@ -459,14 +531,37 @@ def process_messages(state: dict) -> tuple[int, int]:
         chat_id = item["chat_id"]
         message_id = item.get("message_id")
         text = item.get("text", "")
-        session = session_key("tg", chat_id)
+        branch = int(state.get("branches", {}).get(str(chat_id), 0))
+        session = session_key("tg", chat_id, branch)
+        prompt = text
+        handoff = handoff_prompt(chat_id, state)
+        if handoff:
+            prompt = handoff + "\n\n" + text
         mark_task(chat_id, message_id, status="running", text=text, attempts=int(item.get("attempts", 0)))
         try:
-            reply = run_hermes(text, session=session, budget=MESSAGE_BUDGET)
+            reply, usage = run_hermes(prompt, session=session, budget=MESSAGE_BUDGET)
             send_message(chat_id, reply)
             processed += 1
             mark_task(chat_id, message_id, status="done", reply_chars=len(reply))
             debug(f"replied chat={chat_id} message={message_id} reply_chars={len(reply)}")
+
+            if CONTEXT_MAX_TOKENS > 0 and evaluate_usage is not None:
+                action = evaluate_usage(usage, CONTEXT_MAX_TOKENS)
+                if action == "remind":
+                    send_message(
+                        chat_id,
+                        "Context is at 60%: branching the conversation is recommended "
+                        "to keep quality and avoid hallucination. Say 'branch' and I will start a clean branch.",
+                    )
+                    debug(f"context_remind chat={chat_id} usage={usage}")
+                elif action == "branch":
+                    record = branch_context(chat_id, usage, state, text)
+                    send_message(
+                        chat_id,
+                        f"Context reached 70%: I branched to branch {record.get('branch')} and "
+                        "will continue from the handoff in the new branch.",
+                    )
+                    debug(f"context_branch chat={chat_id} branch={record.get('branch')} usage={usage}")
         except Exception as exc:
             failures += 1
             item["attempts"] = int(item.get("attempts", 0)) + 1
