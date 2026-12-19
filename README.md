@@ -1,2 +1,118 @@
-# hermes
-Hermes Agent running on GitHub Actions
+# Hermes Agent on GitHub Actions
+
+This repository runs Hermes Agent on GitHub Actions. Every 10 minutes it:
+
+1. checks Telegram for new messages (polling, no webhook),
+2. asks Hermes to answer each new message, keeping a separate Hermes session per chat,
+3. runs any scheduled job whose cron time is due,
+4. saves Hermes state back to a private companion repository.
+
+Your computer does not need to be on. GitHub's runners do the work.
+
+## Important limitations
+
+GitHub Actions is a scheduled runner, not an always-on server:
+
+- Each job runs on a disposable VM. The job timeout here is 25 minutes.
+- GitHub cron schedules can start late, often by 10-30+ minutes, especially at the top of the hour. Replies are therefore near-real-time, not instant.
+- GitHub can disable a scheduled workflow after 60 days without repository activity. The included monthly keepalive workflow makes a commit to prevent that.
+- Free-model usage limits are separate from GitHub Actions limits. The Nous Portal free plan has an unpublished usage allowance and roughly 50 requests/minute per API key.
+- This is not a replacement for a persistent gateway if you need instant, always-on messaging. For that, a small always-on VM or Hermes Cloud is the correct tool.
+
+If you need guaranteed 24/7 responsiveness, use a free-tier always-on VM (Oracle Cloud Always Free or GCP e2-micro) running Hermes under systemd, with this repository as the deploy/config source.
+
+## How the pieces fit
+
+```
+GitHub Actions (ubuntu-latest, every 10 minutes)
+        |
+        |-- checkout public repo (this repo: code, jobs, workflow)
+        |-- checkout private repo ysrg2003/hermes-state (Hermes state, queue, offsets)
+        |-- install Hermes (latest stable, Linux x86_64)
+        |-- restore ~/.hermes state from the private repo
+        |-- Telegram getUpdates -> pending queue
+        |-- Hermes one-shot runs per chat / per job
+        |-- Telegram sendMessage replies
+        |-- save ~/.hermes state back to the private repo
+```
+
+The public repo contains no secrets. Secrets are GitHub Actions secrets:
+
+| Secret | Purpose |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot token from BotFather |
+| `NOUS_PORTAL_API_KEY` | Nous Portal API key for the free model |
+| `STATE_REPO_TOKEN` | Fine-grained PAT with read/write access only to `ysrg2003/hermes-state` |
+
+A repository variable `ALLOWED_CHAT_ID` can also be set. If it is empty, the runner reads `config/allowed_chat_id` (put your numeric Telegram chat ID there). Messages from any other chat are ignored.
+
+The runner gives Hermes a scrubbed environment. Hermes does not receive the Telegram token or the state-repo token. Hermes still receives the Nous API key because it needs it, so treat the bot as trusted-only: do not forward untrusted content that tries to make the agent exfiltrate its own API key.
+
+## One-time setup
+
+1. Create the public repository `ysrg2003/hermes` from this directory.
+
+2. Create a private companion repository `ysrg2003/hermes-state`. It must have at least one commit (for example, a `README.md`) so the first checkout has a branch.
+
+3. Create a fine-grained GitHub token:
+   - GitHub -> Settings -> Developer settings -> Fine-grained tokens -> Generate new token
+   - Repository access: only `ysrg2003/hermes-state`
+   - Permissions: Contents: Read and write (Metadata: Read, automatic)
+   - Copy the token.
+
+4. In `ysrg2003/hermes`, go to Settings -> Secrets and variables -> Actions and add:
+   - `TELEGRAM_BOT_TOKEN`
+   - `NOUS_PORTAL_API_KEY`
+   - `STATE_REPO_TOKEN` (the fine-grained token)
+
+5. Create a Telegram bot with @BotFather and send it a message. Get your numeric chat ID:
+   - message your bot, then open
+   - `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates`
+   - read `result[0].message.chat.id`
+   - put that number in `config/allowed_chat_id` and commit it.
+   Do not set a Telegram webhook; this design uses polling. If a webhook exists, the runner deletes it automatically.
+
+6. Nous Portal free model:
+   - Use the free plan or a free account.
+   - The workflow uses `upstage/solar-mini-4-5:free` with provider `nous`.
+   - API keys normally bill pay-as-you-go; the `:free` model is priced at $0, but verify the model and limits in your Portal account. Free models can change.
+   - The one-time `nous/welcome` free model is not used in CI/scripted runs.
+
+7. Commit this repository and push it to GitHub. Then go to Actions -> Hermes Agent -> Run workflow. The first run creates the Hermes config and state; later runs restore them.
+
+8. Message your bot on Telegram. It should reply. Check the run log for counters; prompts and replies are written only to the private state repo's `logs/` directory.
+
+## Adding a scheduled job
+
+Add a JSON file under `jobs/`, for example `jobs/my-job.json`:
+
+```json
+{
+  "id": "my-job",
+  "enabled": true,
+  "schedule": "0 9 * * *",
+  "prompt": "What should the agent do every day at 09:00?",
+  "chat_id": null
+}
+```
+
+- `schedule` is standard 5-field cron in UTC.
+- `chat_id: null` writes the reply to `outputs/<id>.md` in the private state repo.
+- Set `chat_id` to a numeric Telegram chat ID to send the reply there.
+- The workflow runs at most one due job per run, so a burst of due jobs is spread across runs.
+
+## Changing the model or provider
+
+Edit the `MODEL` and `PROVIDER` values at the top of `.github/workflows/hermes.yml`, or pass a different model in a job's prompt/tool setup. For another provider, set the corresponding API key secret and change the provider/model arguments in `scripts/run_agent.py`.
+
+## Updating Hermes
+
+The workflow installs the latest stable Hermes from the official installer. To pin a version, replace the install command with a pinned release/commit and test it before relying on it. Free models and Hermes releases can change; check `hermes model` and the release notes.
+
+## Security notes
+
+- Keep `hermes-state` private. It contains chat history, sessions, and logs.
+- Use a fine-grained PAT scoped only to the state repo, not a classic token with full repo access.
+- The public repo's Actions logs are public. The runner prints only counters; do not add `set -x` or print prompts, replies, or secret values.
+- Pin third-party actions to full commit SHAs if you need stronger supply-chain guarantees. The example uses version tags for simplicity.
+- Anyone who can push to the public repository can change the workflow. Treat repository write access as trusted.
