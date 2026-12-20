@@ -173,7 +173,7 @@ def main() -> int:
         assert by_slug["free-opencode"]["needs_key"] is True
         assert by_slug["nous"]["usable_models"] == ["upstage/solar-mini-4-5:free"]
 
-        for tool_name in ("vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set"):
+        for tool_name in ("vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove"):
             assert tool_registry.get_entry(tool_name) is not None, f"agent tool missing: {tool_name}"
         print("API key chat command OK (store/list/remove, vault, catalog unlock, grouping, picker merge, tools, no echo)")
         return 0

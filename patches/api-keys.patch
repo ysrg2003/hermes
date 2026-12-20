@@ -784,10 +784,10 @@ index e9959c17..ef3f1582 100644
      "tools.session_search_tool",
 diff --git a/tools/secrets_tools.py b/tools/secrets_tools.py
 new file mode 100644
-index 00000000..5106e284
+index 00000000..c4fbbbdf
 --- /dev/null
 +++ b/tools/secrets_tools.py
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,270 @@
 +"""Agent tools for the encrypted chat vault and provider API keys.
 +
 +The slash commands (``/vault``, ``/key``) remain the direct-user path.  These
@@ -997,16 +997,76 @@ index 00000000..5106e284
 +    name="provider_key_set", toolset="hermes-cli", schema=PROVIDER_KEY_SCHEMA, handler=_provider_key_set,
 +    is_async=True, emoji="🔑", self_checked_args=("provider", "value"),
 +)
-\ No newline at end of file
++
++registry.register(
++    name="provider_key_list", toolset="hermes-cli", schema=PROVIDER_KEY_LIST_SCHEMA, handler=_provider_key_list,
++    emoji="🔑",
++)
++registry.register(
++    name="provider_key_remove", toolset="hermes-cli", schema=PROVIDER_KEY_REMOVE_SCHEMA, handler=_provider_key_remove,
++    emoji="🗑️", self_checked_args=("provider",),
++)
++
++def _provider_key_list(args, **kw):
++    from hermes_cli.config_env_routing import read_env_setting
++    from gateway.slash_commands_keys import API_KEYS
++
++    providers = []
++    for name in sorted(API_KEYS):
++        env_name, label = API_KEYS[name]
++        try:
++            value = read_env_setting(env_name)
++        except Exception:
++            value = None
++        providers.append({"provider": name, "env": env_name, "label": label, "set": bool(value)})
++    return json.dumps({"success": True, "providers": providers}, ensure_ascii=False)
++
++
++def _provider_key_remove(args, **kw):
++    import os
++
++    from gateway.slash_commands_keys import API_KEYS, normalize_provider
++
++    provider = normalize_provider(str(args.get("provider") or ""))
++    if provider is None:
++        return tool_error("Unknown provider. Use: " + ", ".join(sorted(API_KEYS)))
++    env_name, label = API_KEYS[provider]
++    try:
++        from hermes_cli.config_env_routing import remove_env_setting
++
++        removed = remove_env_setting(env_name)
++    except Exception:
++        removed = False
++    os.environ.pop(env_name, None)
++    if not removed:
++        return tool_error(f"No stored key for {label}.")
++    return json.dumps({"success": True, "removed": provider}, ensure_ascii=False)
++
++
++PROVIDER_KEY_LIST_SCHEMA = {
++    "name": "provider_key_list",
++    "description": "List configured provider keys by provider/env name and set status. Never returns values.",
++    "parameters": {"type": "object", "properties": {}},
++}
++
++PROVIDER_KEY_REMOVE_SCHEMA = {
++    "name": "provider_key_remove",
++    "description": "Remove a stored provider API key by provider name.",
++    "parameters": {
++        "type": "object",
++        "properties": {"provider": {"type": "string", "description": "Provider name, e.g. openrouter."}},
++        "required": ["provider"],
++    },
++}
 diff --git a/tools/toolsets.py b/tools/toolsets.py
-index 25a1efed..9b6c9443 100644
+index 25a1efed..d0e54401 100644
 --- a/tools/toolsets.py
 +++ b/tools/toolsets.py
 @@ -43,6 +43,7 @@ _HERMES_CORE_TOOLS = [
      "todo_list", "memory",
      "session_search",
      "clarify",
-+    "vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set",
++    "vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove",
      "execute_code", "delegate_task",
      "cronjob_manage",
      "kanban_show", "kanban_list",
