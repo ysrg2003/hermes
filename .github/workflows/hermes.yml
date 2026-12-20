@@ -152,6 +152,10 @@ jobs:
           hermes plugins enable context-policy
           hermes config set compression.threshold "0.70"
           hermes config get compression.threshold
+          if [ -f "$GITHUB_WORKSPACE/prompts/agent_prompt.md" ]; then
+            hermes config set agent.system_prompt "$(cat "$GITHUB_WORKSPACE/prompts/agent_prompt.md")"
+            hermes config get agent.system_prompt | head -8
+          fi
 
       - name: Prepare Linux toolchain
         run: |
