@@ -60,6 +60,10 @@ A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) re-fetches the
 
 To unlock more, add these GitHub Actions secrets and re-run the workflow: `OPENROUTER_API_KEY`, `OPENCODE_ZEN_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`. Groq's published catalog currently has no $0 chat model, so it contributes none.
 
+### Adding provider keys from chat
+
+The browser vault is for saved page logins, not provider API keys. From a private Telegram DM with the bot, send `/key openrouter` and then the key in the next message (or `/key openrouter <key>` in one message). The gateway stores it in `$HERMES_HOME/.env` with mode 0600 through Hermes' normal credential lifecycle, adds it to the running process, and never echoes it. Use `/key list` to see which providers are set (names only) and `/key remove <provider>` to delete one. The command is DM/admin-only; a pending key entry expires after five minutes. If a provider was configured before the key arrived and the gateway does not pick it up live, `/restart` or the next 5.5-hour chain applies it.
+
 ## One-time setup
 
 1. Create the public repository `ysrg2003/hermes` from this directory.

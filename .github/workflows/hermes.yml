@@ -144,6 +144,17 @@ jobs:
           grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/gateway/slash_commands_model.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/hermes_cli/model_switch_providers.py"
+          API_PATCH="$GITHUB_WORKSPACE/patches/api-keys.patch"
+          if git -C "$SOURCE_DIR" apply --check "$API_PATCH" 2>/dev/null; then
+            git -C "$SOURCE_DIR" apply "$API_PATCH"
+          elif grep -q '_handle_key_command' "$SOURCE_DIR/gateway/slash_commands_keys.py" 2>/dev/null; then
+            echo "api key patch already applied"
+          else
+            echo "could not apply API key patch" >&2
+            exit 1
+          fi
+          cp "$GITHUB_WORKSPACE/scripts/verify_api_keys.py" "$INSTALL_DIR/verify_api_keys.py"
+          hermes --run-module verify_api_keys
 
       - name: Configure native context policy
         run: |
