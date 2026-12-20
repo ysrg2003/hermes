@@ -1,7 +1,9 @@
+import json
 import os
 import signal
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 
 HERMES = os.environ.get("HERMES_BIN", "hermes")
@@ -19,11 +21,45 @@ def log(message: str) -> None:
     print(f"gateway_loop {message}", flush=True)
 
 
+def _env_setting(name: str) -> str:
+    path = HOME / ".env"
+    try:
+        for line in path.read_text().splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                if key.strip() == name:
+                    return value.strip().strip("'")
+    except Exception:
+        pass
+    return os.environ.get(name, "")
+
+
+def _send_telegram(text: str) -> None:
+    token = _env_setting("TELEGRAM_BOT_TOKEN")
+    chat = _env_setting("ALLOWED_CHAT_ID")
+    if not token or not chat:
+        log("startup notice skipped: missing bot token/chat")
+        return
+    payload = json.dumps({"chat_id": chat, "text": text}).encode()
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            log(f"startup notice sent http={response.status}")
+    except Exception as exc:
+        log(f"startup notice failed: {exc}")
+
+
 def main() -> int:
     started = time.monotonic()
     last_save = started
     process: subprocess.Popen | None = None
     restarts = 0
+    gateway_started = time.monotonic()
+    startup_notified = False
     log(f"start budget={MAX_SECONDS}s hmes={HERMES}")
 
     while True:
@@ -60,6 +96,12 @@ def main() -> int:
                 env=os.environ.copy(),
             )
             log_handle.close()
+            gateway_started = time.monotonic()
+            startup_notified = False
+
+        if not startup_notified and time.monotonic() - gateway_started >= 20:
+            _send_telegram("✅ Hermes bot online — جاهز للاستمرار.")
+            startup_notified = True
 
         time.sleep(POLL_SECONDS)
         if time.monotonic() - last_save >= STATE_SAVE_SECONDS:

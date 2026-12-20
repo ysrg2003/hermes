@@ -65,11 +65,13 @@ def main() -> int:
     registry_names = set(registry) if isinstance(registry, dict) else {getattr(c, "name") for c in registry}
     assert "vault" in registry_names, "vault missing from COMMAND_REGISTRY"
     assert "key" in registry_names, "key missing from COMMAND_REGISTRY"
+    assert "login" in registry_names, "login missing from COMMAND_REGISTRY"
     # The Telegram menu caps at 60 slots; key/vault must survive the cap.
     menu, _hidden = telegram_menu_commands(60)
     menu_names = {name for name, _desc in menu}
     assert "key" in menu_names, "key missing from Telegram command menu"
     assert "vault" in menu_names, "vault missing from Telegram command menu"
+    assert "login" in menu_names, "login missing from Telegram command menu"
     assert "vault" in GatewayBusySessionMixin._PLAIN_COMMANDS, "vault missing from busy plain commands"
     assert "vault" in GatewayBusySessionMixin._IDLE_COMMANDS, "vault missing from idle commands"
 

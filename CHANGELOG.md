@@ -1,0 +1,16 @@
+# Changelog
+
+## v2.0.0 — vault-first Hermes on GitHub Actions
+
+- `/key` and `/vault` are first-class chat commands and are pinned into the Telegram command menu (60-slot cap) alongside `/login`.
+- `/vault` uses a two-step secure entry (`/vault set <name>` then the value in the next message) that is intercepted before the agent/LLM and written to the encrypted vault; it is not echoed.
+- The agent policy directs it to check `/key`/`/vault`/vault tools proactively, bind secrets to env for tool use, and tell the user to put a missing secret into the vault instead of asking for the value in chat.
+- The agent can fetch/use arbitrary vault secrets with least-privilege provider key support; `/key` remains for Hermes provider catalogs.
+- The gateway loop sends a startup notice to the configured Telegram chat, and the shutdown/online notices remain paired by Hermes.
+- Free-model filtering, Nous login default, and the pinned Hermes commit/state restore remain in place.
+
+## v1.0.0 — approved Nous login-only release
+
+- Nous login default with no Kilo/API-key fallback.
+- `/key`, `/vault`, and `/model` chat command integration.
+- Pinned install/commit with private state/auth/vault restore.

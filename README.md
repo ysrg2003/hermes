@@ -52,6 +52,13 @@ A repository variable `ALLOWED_CHAT_ID` can also be set. If it is empty, the run
 
 The workflow enables the same 17 built-in toolsets available locally and fails the run if any required one is missing. The runner gives Hermes a scrubbed environment. Hermes does not receive the Telegram token or the state-repo token. Hermes still receives the Nous API key because it needs it, so treat the bot as trusted-only: do not forward untrusted content that tries to make the agent exfiltrate its own API key.
 
+## Releases
+
+- `v2.0.0`: vault-first setup with `/key`, `/vault`, `/login` in the Telegram menu, two-step secure vault entry, agent vault policy, and startup notice.
+- `v1.0.0`: approved Nous login-only release.
+
+See `CHANGELOG.md` for details.
+
 ## Free models
 
 A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) re-fetches the live lists from Kilo, OpenRouter, OpenCode, NVIDIA NIM, Groq, and the Hermes/Nous catalog. It keeps only free chat models, verifies what it can (Kilo works without a key; the others are verified when their GitHub secret is present), and writes `free-models.json`. This is a live catalog, not a hardcoded list.
