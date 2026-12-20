@@ -138,34 +138,9 @@ jobs:
             echo "could not apply free-model patch" >&2
             exit 1
           fi
-          export PYTHONPATH="$INSTALL_DIR${PYTHONPATH:+:$PYTHONPATH}"
-          HERMES_PY=""
-          for candidate in             "$INSTALL_DIR/venv/bin/python" "$INSTALL_DIR/venv/bin/python3" "$INSTALL_DIR/venv/bin/python3.*"             "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/.venv/bin/python3"             "$INSTALL_DIR/bin/python3" "$INSTALL_DIR/.hermes/bin/python3"             "$HOME/.local/share/hermes/venv/bin/python3"; do
-            if [ -x "$candidate" ] && PYTHONPATH="$INSTALL_DIR${PYTHONPATH:+:$PYTHONPATH}" "$candidate" -c 'import hermes_cli' 2>/dev/null; then
-              HERMES_PY="$candidate"
-              break
-            fi
-          done
-          if [ -z "$HERMES_PY" ]; then
-            while IFS= read -r candidate; do
-              [ -n "$candidate" ] || continue
-              if PYTHONPATH="$INSTALL_DIR${PYTHONPATH:+:$PYTHONPATH}" "$candidate" -c 'import hermes_cli' 2>/dev/null; then
-                HERMES_PY="$candidate"
-                break
-              fi
-            done < <(find "$HOME" "$INSTALL_DIR" -maxdepth 6 -type f \( -name 'python3' -o -name 'python3.*' -o -name 'python' \) 2>/dev/null | grep -E '(venv|hermes)' | sort -u | head -40)
-          fi
-          if [ -z "$HERMES_PY" ]; then
-            echo "could not find the Hermes virtualenv" >&2
-            exit 1
-          fi
-          echo "HERMES_PY=$HERMES_PY" >> "$GITHUB_ENV"
-          "$HERMES_PY" - <<'PY'
-          import hermes_cli
-          import hermes_cli.free_models
-          print("hermes_cli:", hermes_cli.__file__)
-          print("free-model patch loaded")
-          PY
+          cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
+          export VERIFY_FREE_UNIT=1
+          hermes --run-module verify_free_catalog
           grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/gateway/slash_commands_model.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/hermes_cli/model_switch_providers.py"
@@ -224,26 +199,8 @@ jobs:
       - name: Verify free /model catalog
         run: |
           set -euo pipefail
-          "$HERMES_PY" - <<'PY'
-          import json
-          import os
-          from hermes_cli.free_models import free_model_ids
-          from hermes_cli.model_switch_providers import list_picker_providers
-
-          catalog = json.load(open(os.path.join(os.environ["HERMES_HOME"], "free-models.json"), encoding="utf-8"))
-          usable = {m["model"] for m in catalog["models"] if m.get("usable")}
-          print("usable free models:", len(usable))
-          print(sorted(usable))
-          rows = list_picker_providers(
-              current_provider="free-kilocode",
-              current_model="upstage/solar-mini-4-5-free",
-          )
-          print("rows:", [(r.get("slug"), len(r.get("models") or [])) for r in rows])
-          assert rows, "no free provider rows"
-          for row in rows:
-              bad = [m for m in (row.get("models") or []) if m not in usable]
-              assert not bad, f"non-free model leaked: {bad}"
-          print("free /model filter ok")
+          unset VERIFY_FREE_UNIT
+          hermes --run-module verify_free_catalog
 
       - name: Pick free model
         id: model

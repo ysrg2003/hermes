@@ -1,0 +1,70 @@
+"""Smoke-test the free-model /model patch against the Hermes runtime.
+
+Run through the Hermes launcher so the installed bootstrap, sys.path and
+dependencies are the same ones the bot uses:
+
+    hermes --run-module verify_free_catalog
+
+With VERIFY_FREE_UNIT=1 it uses a tiny fixture catalog, so the patch can be
+checked before the daily catalog has been copied into HERMES_HOME.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+
+def _fixture() -> Path:
+    path = Path(os.environ["GITHUB_WORKSPACE"]) / "free-models-fixture.json"
+    path.write_text(
+        json.dumps(
+            {
+                "counts": {"total": 2, "free": 1, "usable": 1},
+                "models": [
+                    {"provider": "openai", "model": "openai/gpt-5", "free": False, "usable": False},
+                    {"provider": "nousresearch", "model": "nousresearch/north-mini-free", "free": True, "usable": True},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def main() -> int:
+    from hermes_cli.free_models import filter_provider_rows
+
+    unit = os.environ.get("VERIFY_FREE_UNIT") == "1"
+    if unit:
+        os.environ["HERMES_FREE_MODELS_FILE"] = str(_fixture())
+        rows = [{"slug": "test", "models": ["openai/gpt-5", "nousresearch/north-mini-free"]}]
+        filtered = filter_provider_rows(rows, usable_only=True)
+        assert len(filtered) == 1, filtered
+        assert filtered[0]["models"] == ["nousresearch/north-mini-free"], filtered
+        print("free /model filter OK (fixture)")
+        return 0
+
+    from hermes_cli.model_switch_providers import list_picker_providers
+
+    catalog_path = Path(os.environ["HERMES_HOME"]) / "free-models.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    usable = {str(m["model"]) for m in catalog["models"] if m.get("usable")}
+    print("usable free models:", len(usable))
+    print(sorted(usable))
+    rows = list_picker_providers(
+        current_provider="free-kilocode",
+        current_model="upstage/solar-mini-4-5-free",
+    )
+    print("rows:", [(r.get("slug"), len(r.get("models") or [])) for r in rows])
+    assert rows, "no free provider rows"
+    for row in rows:
+        bad = [m for m in (row.get("models") or []) if m not in usable]
+        assert not bad, f"non-free model leaked: {bad}"
+    print("free /model filter ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
