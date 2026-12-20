@@ -1,6 +1,6 @@
 # Hermes Agent on GitHub Actions
 
-This repository runs Hermes Agent on GitHub Actions. Every 10 minutes it:
+This repository runs Hermes Agent on GitHub Actions. The gateway runs in chained blocks (default 5.5 hours) and, within a block, it:
 
 1. checks Telegram for new messages (polling, no webhook),
 2. asks Hermes to answer each new message, keeping a separate Hermes session per chat,
@@ -13,7 +13,7 @@ Your computer does not need to be on. GitHub's runners do the work.
 
 GitHub Actions is a scheduled runner, not an always-on server:
 
-- Each job runs on a disposable VM. The job timeout here is 25 minutes.
+- Each job runs on a disposable VM. The gateway block defaults to 5.5 hours; the workflow job timeout is 6 hours.
 - GitHub cron schedules can start late, often by 10-30+ minutes, especially at the top of the hour. Replies are therefore near-real-time, not instant.
 - GitHub can disable a scheduled workflow after 60 days without repository activity. The included monthly keepalive workflow makes a commit to prevent that.
 - Free-model usage limits are separate from GitHub Actions limits. The Nous Portal free plan has an unpublished usage allowance and roughly 50 requests/minute per API key.
