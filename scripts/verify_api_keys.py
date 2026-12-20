@@ -10,6 +10,7 @@ asserts that the key is written to .env, hidden from /key list, and removable.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 import tempfile
@@ -78,7 +79,21 @@ def main() -> int:
         removed = _run(handle(_Event("/key remove openrouter")))
         assert "تم حذف" in removed, removed
         assert f"OPENROUTER_API_KEY={key}" not in env_path.read_text(), "key still present after remove"
-        print("API key chat command OK (store/list/remove, no echo)")
+
+        # A key added in chat should also unlock the provider in the local catalog.
+        os.environ["PUBLIC_REPO"] = ""  # skip the external configure script in the unit test
+        catalog = Path(temp.name, "free-models.json")
+        catalog.write_text(json.dumps({"models": [
+            {"provider": "openrouter", "model": "openrouter/free", "free": True, "usable": False}
+        ]}), encoding="utf-8")
+        _run(handle(_Event("/key openrouter")))
+        second_key = "sk-test-2"
+        stored2 = _run(pending_reply(_Event(second_key), _Event(second_key).source))
+        assert "تم حفظ" in stored2, stored2
+        unlocked = json.loads(catalog.read_text(encoding="utf-8"))["models"][0]
+        assert unlocked.get("usable") is True, unlocked
+        assert "الكاتالوج" in stored2, stored2
+        print("API key chat command OK (store/list/remove, catalog unlock, no echo)")
         return 0
     finally:
         if old_home is None:

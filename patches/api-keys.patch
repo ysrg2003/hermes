@@ -49,10 +49,10 @@ index f74faa11..b64c0bce 100644
      GatewaySessionCommandsMixin,
 diff --git a/gateway/slash_commands_keys.py b/gateway/slash_commands_keys.py
 new file mode 100644
-index 00000000..c1cc45b9
+index 00000000..919de2d0
 --- /dev/null
 +++ b/gateway/slash_commands_keys.py
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,305 @@
 +"""Chat-delivered API keys.
 +
 +The browser vault is for page logins, not provider API keys.  This module lets a
@@ -273,15 +273,67 @@ index 00000000..c1cc45b9
 +        except Exception as exc:
 +            return f"لم أستطع حفظ المفتاح: {type(exc).__name__}."
 +        os.environ[env_name] = key
++        unlock = await self._unlock_provider_catalog(provider)
++        suffix = f" {unlock}" if unlock else ""
 +        if os.environ.get("HERMES_KEY_VERIFY", "1") == "0":
-+            return f"تم حفظ مفتاح {label} في .env بصلاحية 0600."
++            return f"تم حفظ مفتاح {label} في .env بصلاحية 0600.{suffix}"
 +        try:
 +            ok, detail = await asyncio.to_thread(self._test_api_key, provider, key)
 +        except Exception as exc:
 +            ok, detail = False, type(exc).__name__
 +        if ok:
-+            return f"تم حفظ مفتاح {label} وتجربة الاتصال نجحت."
-+        return f"تم حفظ مفتاح {label}، لكن تجربة الاتصال فشلت ({detail}). راجع المفتاح أو استخدم /key remove."
++            return f"تم حفظ مفتاح {label} وتجربة الاتصال نجحت.{suffix}"
++        return f"تم حفظ مفتاح {label}، لكن تجربة الاتصال فشلت ({detail}). راجع المفتاح أو استخدم /key remove.{suffix}"
++
++    async def _unlock_provider_catalog(self, provider: str) -> str:
++        """Mark this provider's free catalog entries usable and refresh custom providers.
++
++        The daily catalog is generated without the chat keys, so a key added in chat
++        would otherwise never unlock its models until the next external refresh.
++        """
++        import json
++        import subprocess
++        import sys
++        from pathlib import Path
++
++        home = Path(os.environ.get("HERMES_HOME") or "~/.hermes").expanduser()
++        catalog = home / "free-models.json"
++        if not catalog.exists():
++            return ""
++        try:
++            data = json.loads(catalog.read_text(encoding="utf-8"))
++            changed = False
++            for item in data.get("models") or []:
++                if str(item.get("provider") or "") != provider or not item.get("free"):
++                    continue
++                if not item.get("usable"):
++                    item["usable"] = True
++                    item["verified"] = True
++                    item["verification"] = "key added via chat"
++                    changed = True
++            if not changed:
++                return ""
++            with catalog.open("w", encoding="utf-8") as fh:
++                json.dump(data, fh, ensure_ascii=False, indent=2)
++                fh.write(chr(10))
++
++            repo = os.environ.get("PUBLIC_REPO")
++            script = Path(repo) / "scripts" / "configure_free_catalog.py" if repo else None
++            if script is None or not script.exists():
++                return "وتم تحديث الكاتالوج؛ إذا لم تظهر الموديلات في /model استخدم /reload أو /restart."
++            config = home / "config.yaml"
++            result = await asyncio.to_thread(
++                subprocess.run,
++                [sys.executable, str(script), "--catalog", str(catalog), "--config", str(config)],
++                capture_output=True,
++                text=True,
++                timeout=60,
++            )
++            if result.returncode == 0:
++                return " وتم تحديث مزوّد الـ /model من الكاتالوج."
++            return " وتم تحديث الكاتالوج، لكن تحديث إعدادات الـ /model لم يكتمل."
++        except Exception as exc:
++            return f" وتم حفظ المفتاح لكن تحديث الكاتالوج تعطّل ({type(exc).__name__})."
 +
 +    def _test_api_key(self, provider: str, key: str) -> tuple[bool, str]:
 +        urls = {
@@ -306,7 +358,6 @@ index 00000000..c1cc45b9
 +            return False, f"HTTP {exc.code}"
 +        except Exception as exc:
 +            return False, type(exc).__name__
-\ No newline at end of file
 diff --git a/hermes_cli/commands.py b/hermes_cli/commands.py
 index 6f2b7059..540164a4 100644
 --- a/hermes_cli/commands.py
