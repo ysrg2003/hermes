@@ -18,7 +18,9 @@ import tempfile
 from pathlib import Path
 
 from gateway.slash_commands_keys import GatewayKeyCommandsMixin
+from gateway.run_busy import GatewayBusySessionMixin
 from gateway.slash_commands_vault import GatewayVaultCommandsMixin
+from hermes_cli.commands import COMMAND_REGISTRY
 from hermes_cli.free_models import format_provider_groups, provider_groups
 
 
@@ -55,6 +57,13 @@ def _run(coro):
 
 
 def main() -> int:
+    # The vault must be a real registered plain command, not only a handler method.
+    registry = COMMAND_REGISTRY
+    registry_names = set(registry) if isinstance(registry, dict) else {getattr(c, "name") for c in registry}
+    assert "vault" in registry_names, "vault missing from COMMAND_REGISTRY"
+    assert "vault" in GatewayBusySessionMixin._PLAIN_COMMANDS, "vault missing from busy plain commands"
+    assert "vault" in GatewayBusySessionMixin._IDLE_COMMANDS, "vault missing from idle commands"
+
     old_home = os.environ.get("HERMES_HOME")
     temp = tempfile.TemporaryDirectory(prefix="hermes-key-test-")
     os.environ["HERMES_HOME"] = temp.name

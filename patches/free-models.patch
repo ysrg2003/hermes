@@ -1,5 +1,5 @@
 diff --git a/gateway/slash_commands_model.py b/gateway/slash_commands_model.py
-index 99f75a4e..3c65ed31 100644
+index 99f75a4e..0674ea9c 100644
 --- a/gateway/slash_commands_model.py
 +++ b/gateway/slash_commands_model.py
 @@ -127,7 +127,7 @@ class _ModelSwitchContext:
@@ -11,19 +11,49 @@ index 99f75a4e..3c65ed31 100644
  
  
  def _model_provider_listing_lines(providers) -> list[str]:
-@@ -559,8 +559,21 @@ class GatewayModelCommandsMixin:
+@@ -538,6 +538,28 @@ class GatewayModelCommandsMixin:
+             non_blocking_catalogs=True, probe_custom_providers=False, probe_current_custom_provider=True,
+         )
+         adapter = self._delivery_adapter_for(ctx.source)
++
++        # Build the full provider grouping before the picker so the user sees every
++        # provider (including locked/key-needed ones) even when the picker only shows
++        # usable entries. Telegram/Discord/etc. render this text, then optionally the picker.
++        group_lines: list[str] = []
++        try:  # off-loop: catalog reads are disk/cache reads (#41289)
++            from hermes_cli.free_models import format_provider_groups, provider_groups
++            groups = await asyncio.to_thread(provider_groups)
++            if groups:
++                group_lines.append("Free models by provider (live catalog, refreshed daily):")
++                group_lines.extend(format_provider_groups(groups, display_provider))
++                group_lines.append("")
++                group_lines.append("The picker shows only usable entries. Add a provider key with /key <provider> or store any secret with /vault.")
++        except Exception:
++            group_lines = []
++
++        if group_lines and adapter is not None:
++            try:
++                await adapter.send(ctx.source.chat_id, chr(10).join(group_lines), metadata=self._reply_metadata(event))
++            except Exception:
++                logger.debug("free /model provider text failed", exc_info=True)
++
+         if adapter is not None and getattr(type(adapter), "send_model_picker", None) is not None:
+             async def _picker_switch(model_id: str, provider_slug: str) -> str:
+                 # The picker callback binds the raw event source (pre-normalization).
+@@ -554,13 +576,21 @@ class GatewayModelCommandsMixin:
+                     return await _picker_switch(model_id, provider_slug)
+ 
+             if await self._send_model_picker(event, ctx.source, adapter, ctx.session_key, listing_kwargs, _on_model_selected):
+-                return None  # Picker sent — adapter handles the response
++                return None  # Picker sent — the provider text above is already delivered
+ 
          lines = [t("gateway.model.current_label", model=ctx.current_model or t("gateway.shared.unknown_value"),
                     provider=get_label(display_provider)), ""]
          try:  # off-loop: listing still reads config/disk cache synchronously (#41289)
 -            providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
 -            lines.extend(_model_provider_listing_lines(providers))
-+            from hermes_cli.free_models import format_provider_groups, provider_groups
-+            groups = await asyncio.to_thread(provider_groups)
-+            if groups:
-+                lines.append("Free models by provider (live catalog, refreshed daily):")
-+                lines.extend(format_provider_groups(groups, display_provider))
-+                lines.append("")
-+                lines.append("The picker shows only usable entries. Add a provider key with /key <provider> or store any secret with /vault.")
++            if group_lines:
++                lines.extend(group_lines)
 +            else:
 +                providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
 +                from hermes_cli.free_models import filter_provider_rows
