@@ -19,6 +19,14 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Checkout private state repo
+        uses: actions/checkout@v4
+        with:
+          repository: ysrg2003/hermes-state
+          token: ${{ secrets.STATE_REPO_TOKEN }}
+          path: state
+          persist-credentials: true
+
       - name: Install Hermes
         run: |
           set -euo pipefail
