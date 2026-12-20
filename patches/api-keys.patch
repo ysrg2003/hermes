@@ -770,3 +770,243 @@ index 6f2b7059..1091fd74 100644
      CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
                 args_hint="[topup|upgrade]", subcommands=("topup", "upgrade")),
      CommandDef("insights", "Show usage insights and analytics", "Info",
+diff --git a/tools/registry.py b/tools/registry.py
+index e9959c17..ef3f1582 100644
+--- a/tools/registry.py
++++ b/tools/registry.py
+@@ -108,6 +108,7 @@ _TOOL_MODULES: tuple[str, ...] = (
+     "tools.process_manage_tool",
+     "tools.project_tools",
+     "tools.react_to_message_tool",
++    "tools.secrets_tools",
+     "tools.read_terminal_tool",
+     "tools.read_window_tool",
+     "tools.session_search_tool",
+diff --git a/tools/secrets_tools.py b/tools/secrets_tools.py
+new file mode 100644
+index 00000000..5106e284
+--- /dev/null
++++ b/tools/secrets_tools.py
+@@ -0,0 +1,209 @@
++"""Agent tools for the encrypted chat vault and provider API keys.
++
++The slash commands (``/vault``, ``/key``) remain the direct-user path.  These
++tools let the assistant do the same work in a turn: ask the user for the value,
++then store/lookup/remove it without echoing it.  The assistant must never invent
++a secret; the value always comes from the user.
++"""
++from __future__ import annotations
++
++import json
++
++from tools.registry import registry, tool_error
++
++
++def _vault():
++    from gateway.secrets_vault import SecretsVault
++
++    return SecretsVault()
++
++
++def _vault_set(args, **kw):
++    name = str(args.get("name") or "").strip()
++    value = args.get("value")
++    if not name or value is None or str(value) == "":
++        return tool_error("name and value are required; ask the user for the value first.")
++    try:
++        _vault().set(name, str(value))
++    except Exception as exc:
++        return tool_error(f"Could not store the secret: {type(exc).__name__}.")
++    return json.dumps({"success": True, "name": name, "stored": True}, ensure_ascii=False)
++
++
++def _vault_list(args, **kw):
++    try:
++        items = _vault().names()
++    except Exception as exc:
++        return tool_error(f"Could not read the vault: {type(exc).__name__}.")
++    return json.dumps(
++        {"success": True, "secrets": [{"name": i.get("name"), "env": i.get("env")} for i in items]},
++        ensure_ascii=False,
++    )
++
++
++def _vault_remove(args, **kw):
++    name = str(args.get("name") or "").strip()
++    if not name:
++        return tool_error("name is required.")
++    try:
++        removed = _vault().remove(name)
++    except Exception as exc:
++        return tool_error(f"Could not remove the secret: {type(exc).__name__}.")
++    if removed is None:
++        return tool_error(f"No secret named {name!r}.")
++    return json.dumps({"success": True, "removed": name}, ensure_ascii=False)
++
++
++def _vault_bind_env(args, **kw):
++    name = str(args.get("name") or "").strip()
++    env_name = str(args.get("env_var") or "").strip().upper()
++    if not name or not env_name:
++        return tool_error("name and env_var are required.")
++    import re
++
++    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", env_name):
++        return tool_error("Invalid environment variable name.")
++    try:
++        vault = _vault()
++        value = vault.get(name)
++        if value is None:
++            return tool_error(f"No secret named {name!r}.")
++        vault.set(name, value, env_name)
++        import os
++
++        os.environ[env_name] = value
++    except Exception as exc:
++        return tool_error(f"Could not bind the secret: {type(exc).__name__}.")
++    return json.dumps({"success": True, "name": name, "env_var": env_name}, ensure_ascii=False)
++
++
++def _vault_unbind_env(args, **kw):
++    name = str(args.get("name") or "").strip()
++    if not name:
++        return tool_error("name is required.")
++    import os
++
++    try:
++        vault = _vault()
++        meta = vault.meta(name)
++        if meta is None:
++            return tool_error(f"No secret named {name!r}.")
++        env = meta.get("env")
++        if env:
++            os.environ.pop(str(env), None)
++            value = vault.get(name) or ""
++            vault.set(name, value, None)
++    except Exception as exc:
++        return tool_error(f"Could not unbind the secret: {type(exc).__name__}.")
++    return json.dumps({"success": True, "name": name}, ensure_ascii=False)
++
++
++async def _provider_key_set(args, **kw):
++    """Store a provider key through the same /key path (including catalog unlock)."""
++    from gateway.slash_commands_keys import API_KEYS, GatewayKeyCommandsMixin, normalize_provider
++
++    provider = normalize_provider(str(args.get("provider") or ""))
++    value = args.get("value")
++    if provider is None:
++        return tool_error("Unknown provider. Use: " + ", ".join(sorted(API_KEYS)))
++    if value is None or str(value) == "":
++        return tool_error("The key value is required; ask the user for it.")
++    backend = GatewayKeyCommandsMixin()
++    return await backend._store_and_reply(provider, str(value), None)
++
++
++VAULT_SET_SCHEMA = {
++    "name": "vault_set",
++    "description": (
++        "Store an arbitrary secret in the encrypted chat vault. Ask the user for the value first; "
++        "never invent or guess one. Returns a confirmation without the value."
++    ),
++    "parameters": {
++        "type": "object",
++        "properties": {
++            "name": {"type": "string", "description": "Secret name, e.g. github_token."},
++            "value": {"type": "string", "description": "The secret value supplied by the user."},
++        },
++        "required": ["name", "value"],
++    },
++}
++
++VAULT_LIST_SCHEMA = {
++    "name": "vault_list",
++    "description": "List vault secret names and any bound environment variables. Never returns values.",
++    "parameters": {"type": "object", "properties": {}},
++}
++
++VAULT_REMOVE_SCHEMA = {
++    "name": "vault_remove",
++    "description": "Delete a vault secret by name. Values are never returned.",
++    "parameters": {
++        "type": "object",
++        "properties": {"name": {"type": "string", "description": "Secret name to remove."}},
++        "required": ["name"],
++    },
++}
++
++VAULT_BIND_SCHEMA = {
++    "name": "vault_bind_env",
++    "description": "Bind a vault secret to an environment variable in the running Hermes process (no value returned).",
++    "parameters": {
++        "type": "object",
++        "properties": {
++            "name": {"type": "string", "description": "Vault secret name."},
++            "env_var": {"type": "string", "description": "Environment variable name, e.g. GITHUB_TOKEN."},
++        },
++        "required": ["name", "env_var"],
++    },
++}
++
++VAULT_UNBIND_SCHEMA = {
++    "name": "vault_unbind_env",
++    "description": "Remove a vault secret's environment-variable binding (the secret stays in the vault).",
++    "parameters": {
++        "type": "object",
++        "properties": {"name": {"type": "string", "description": "Vault secret name."}},
++        "required": ["name"],
++    },
++}
++
++PROVIDER_KEY_SCHEMA = {
++    "name": "provider_key_set",
++    "description": (
++        "Store a provider API key through Hermes' /key flow (.env 0600, optional free-catalog unlock). "
++        "Ask the user for the value first; never invent one. Providers: openrouter, nvidia, groq, opencode, kilocode, nous."
++    ),
++    "parameters": {
++        "type": "object",
++        "properties": {
++            "provider": {"type": "string", "description": "Provider name."},
++            "value": {"type": "string", "description": "The API key supplied by the user."},
++        },
++        "required": ["provider", "value"],
++    },
++}
++
++
++registry.register(
++    name="vault_set", toolset="hermes-cli", schema=VAULT_SET_SCHEMA, handler=_vault_set, emoji="🔐",
++    self_checked_args=("name", "value"),
++)
++registry.register(
++    name="vault_list", toolset="hermes-cli", schema=VAULT_LIST_SCHEMA, handler=_vault_list, emoji="🔐",
++)
++registry.register(
++    name="vault_remove", toolset="hermes-cli", schema=VAULT_REMOVE_SCHEMA, handler=_vault_remove, emoji="🗑️",
++    self_checked_args=("name",),
++)
++registry.register(
++    name="vault_bind_env", toolset="hermes-cli", schema=VAULT_BIND_SCHEMA, handler=_vault_bind_env, emoji="🔐",
++    self_checked_args=("name", "env_var"),
++)
++registry.register(
++    name="vault_unbind_env", toolset="hermes-cli", schema=VAULT_UNBIND_SCHEMA, handler=_vault_unbind_env, emoji="🔐",
++    self_checked_args=("name",),
++)
++registry.register(
++    name="provider_key_set", toolset="hermes-cli", schema=PROVIDER_KEY_SCHEMA, handler=_provider_key_set,
++    is_async=True, emoji="🔑", self_checked_args=("provider", "value"),
++)
+\ No newline at end of file
+diff --git a/tools/toolsets.py b/tools/toolsets.py
+index 25a1efed..9b6c9443 100644
+--- a/tools/toolsets.py
++++ b/tools/toolsets.py
+@@ -43,6 +43,7 @@ _HERMES_CORE_TOOLS = [
+     "todo_list", "memory",
+     "session_search",
+     "clarify",
++    "vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set",
+     "execute_code", "delegate_task",
+     "cronjob_manage",
+     "kanban_show", "kanban_list",

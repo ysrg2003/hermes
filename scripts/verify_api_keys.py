@@ -21,7 +21,9 @@ from gateway.slash_commands_keys import GatewayKeyCommandsMixin
 from gateway.run_busy import GatewayBusySessionMixin
 from gateway.slash_commands_vault import GatewayVaultCommandsMixin
 from hermes_cli.commands import COMMAND_REGISTRY
-from hermes_cli.free_models import format_provider_groups, provider_groups
+from hermes_cli.free_models import format_provider_groups, merge_catalog_picker_providers, provider_groups
+from tools.registry import registry as tool_registry
+import tools.secrets_tools  # noqa: F401  (registers the agent tools)
 
 
 class _Source:
@@ -145,7 +147,35 @@ def main() -> int:
         assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
         assert "key needed" not in group_text, group_text  # both usable in this fixture
         assert "kilo-auto/free" in group_text and "openrouter/free" in group_text, group_text
-        print("API key chat command OK (store/list/remove, vault, catalog unlock, grouping, no echo)")
+
+        # The interactive picker must expose every free catalog provider, not just usable rows.
+        catalog.write_text(json.dumps({"models": [
+            {"provider": "kilocode", "model": "kilo-auto/free", "free": True, "usable": True},
+            {"provider": "kilocode", "model": "upstage/solar-mini-4-5-free", "free": True, "usable": False},
+            {"provider": "openrouter", "model": "google/gemma-4-26b-a4b-it:free", "free": True, "usable": False},
+            {"provider": "nvidia", "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "free": True, "usable": False},
+            {"provider": "opencode", "model": "big-pickle", "free": True, "usable": False},
+            {"provider": "nous", "model": "upstage/solar-mini-4-5:free", "free": True, "usable": True},
+        ]}), encoding="utf-8")
+        fake_providers = [
+            {"slug": "free-kilocode", "name": "free-kilocode", "models": ["kilo-auto/free"], "total_models": 1, "is_current": True},
+            {"slug": "nous", "name": "Nous", "models": ["upstage/solar-mini-4-5:free"], "total_models": 1},
+        ]
+        merged = merge_catalog_picker_providers(fake_providers)
+        by_slug = {p["slug"]: p for p in merged}
+        assert len(by_slug) == len(merged), "duplicate picker provider rows"
+        for slug in ("free-kilocode", "nous", "free-openrouter", "free-nvidia", "free-opencode"):
+            assert slug in by_slug, f"picker missing {slug}"
+        assert len(by_slug["free-kilocode"]["models"]) == 2
+        assert set(by_slug["free-kilocode"]["usable_models"]) == {"kilo-auto/free"}
+        assert by_slug["free-openrouter"]["needs_key"] is True
+        assert by_slug["free-nvidia"]["needs_key"] is True
+        assert by_slug["free-opencode"]["needs_key"] is True
+        assert by_slug["nous"]["usable_models"] == ["upstage/solar-mini-4-5:free"]
+
+        for tool_name in ("vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set"):
+            assert tool_registry.get_entry(tool_name) is not None, f"agent tool missing: {tool_name}"
+        print("API key chat command OK (store/list/remove, vault, catalog unlock, grouping, picker merge, tools, no echo)")
         return 0
     finally:
         if old_home is None:
