@@ -197,6 +197,7 @@ def _nvidia_models() -> list[dict[str, Any]]:
             if not match:
                 continue
             publisher, model_id = match.group(1), match.group(2)
+            full_model_id = model_id if model_id.startswith(f"{publisher}/") else f"{publisher}/{model_id}"
             desc_match = re.search(r'data-testid="nv-text">([^<]{0,500})</span>', chunk, re.S)
             description = html_unescape(re.sub(r"\s+", " ", desc_match.group(1))) if desc_match else ""
             low = f"{publisher}/{model_id} {description}".lower()
@@ -206,12 +207,12 @@ def _nvidia_models() -> list[dict[str, Any]]:
                 r"(language model|text and image|text out|agentic|reasoning|tool calling|chat)", low
             ):
                 continue
-            key = (publisher, model_id)
+            key = (publisher, full_model_id)
             if key in out:
                 continue
             out[key] = {
                 "provider": "nvidia",
-                "model": f"{publisher}/{model_id}",
+                "model": full_model_id,
                 "source": "nvidia",
                 "url": page,
                 "free": True,
