@@ -41,6 +41,9 @@ env:
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/state
   PROVIDER: nous
+  # Pin the Hermes version so the install cache is stable and the build is reproducible.
+  # Bump this deliberately when you want a newer upstream release.
+  HERMES_COMMIT: "98bed1c3bc8191beb32c3b0373f823d86ed593e3"
   PIN_MODEL: ${{ inputs.pin_model }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
   STATE_SAVE_SECONDS: ${{ inputs.state_save_seconds || '300' }}
@@ -80,23 +83,16 @@ jobs:
           restore-keys: |
             toolchain-${{ runner.os }}-
 
-      - name: Resolve Hermes commit
-        id: hermes_commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          COMMIT=$(gh api repos/NousResearch/hermes-agent/commits/main --jq .sha)
-          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
-
+      # Cache only the install tree; HERMES_HOME state/auth/vault come from the private
+      # state repo and must not be restored from the Actions cache.
       - name: Cache Hermes install
         id: hermes_cache
         uses: actions/cache@v4
         with:
           path: |
-            ${{ github.workspace }}/.hermes
+            ${{ github.workspace }}/.hermes/hermes-agent
             ~/.local/bin/hermes
-          key: hermes-${{ runner.os }}-${{ steps.hermes_commit.outputs.commit }}
+          key: hermes-${{ runner.os }}-${{ env.HERMES_COMMIT }}
           restore-keys: |
             hermes-${{ runner.os }}-
 
@@ -106,10 +102,10 @@ jobs:
           INSTALL_DIR="${{ github.workspace }}/.hermes/hermes-agent"
           if [ "${{ steps.hermes_cache.outputs.cache-hit }}" = "true" ] && \
              [ -d "$INSTALL_DIR/.git" ] && \
-             [ "$(git -C "$INSTALL_DIR" rev-parse HEAD)" = "${{ steps.hermes_commit.outputs.commit }}" ]; then
+             [ "$(git -C "$INSTALL_DIR" rev-parse HEAD)" = "${{ env.HERMES_COMMIT }}" ]; then
             echo "Hermes cache hit; skipping install"
           else
-            curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --no-gateway-service --commit "${{ steps.hermes_commit.outputs.commit }}"
+            curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive --no-gateway-service --commit "${{ env.HERMES_COMMIT }}"
           fi
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           hermes --version
@@ -172,7 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HERMES_HOME" "$WORKSPACE"
-          for item in config.yaml state.db sessions skills memory memories auth.json browser-profile; do
+          for item in config.yaml state.db sessions skills memory memories auth.json vault .env browser-profile; do
             if [ -e "$STATE_DIR/$item" ]; then
               cp -a "$STATE_DIR/$item" "$HERMES_HOME/"
             fi

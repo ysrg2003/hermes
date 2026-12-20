@@ -21,6 +21,7 @@ from gateway.slash_commands_keys import GatewayKeyCommandsMixin
 from gateway.run_busy import GatewayBusySessionMixin
 from gateway.slash_commands_vault import GatewayVaultCommandsMixin
 from hermes_cli.commands import COMMAND_REGISTRY
+from hermes_cli.commands_platforms import telegram_menu_commands
 from hermes_cli.free_models import format_provider_groups, merge_catalog_picker_providers, provider_groups
 from tools.registry import registry as tool_registry
 import tools.secrets_tools  # noqa: F401  (registers the agent tools)
@@ -63,6 +64,12 @@ def main() -> int:
     registry = COMMAND_REGISTRY
     registry_names = set(registry) if isinstance(registry, dict) else {getattr(c, "name") for c in registry}
     assert "vault" in registry_names, "vault missing from COMMAND_REGISTRY"
+    assert "key" in registry_names, "key missing from COMMAND_REGISTRY"
+    # The Telegram menu caps at 60 slots; key/vault must survive the cap.
+    menu, _hidden = telegram_menu_commands(60)
+    menu_names = {name for name, _desc in menu}
+    assert "key" in menu_names, "key missing from Telegram command menu"
+    assert "vault" in menu_names, "vault missing from Telegram command menu"
     assert "vault" in GatewayBusySessionMixin._PLAIN_COMMANDS, "vault missing from busy plain commands"
     assert "vault" in GatewayBusySessionMixin._IDLE_COMMANDS, "vault missing from idle commands"
 

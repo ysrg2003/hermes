@@ -553,6 +553,107 @@ index 00000000..919de2d0
 +            return False, f"HTTP {exc.code}"
 +        except Exception as exc:
 +            return False, type(exc).__name__
+diff --git a/gateway/slash_commands_model.py b/gateway/slash_commands_model.py
+index 99f75a4e..b3fd38d1 100644
+--- a/gateway/slash_commands_model.py
++++ b/gateway/slash_commands_model.py
+@@ -127,7 +127,7 @@ class _ModelSwitchContext:
+ 
+ 
+ 
+-_TEXT_LISTING_MODELS = 5
++_TEXT_LISTING_MODELS = 100
+ 
+ 
+ def _model_provider_listing_lines(providers) -> list[str]:
+@@ -477,17 +477,31 @@ class GatewayModelCommandsMixin:
+         # shows "N more" past it; a shared cap below those hid every model past #50 (#129260).
+         try:  # off-loop: listing still reads config/disk cache synchronously (#41289)
+             providers = await asyncio.to_thread(list_picker_providers, include_moa=True, **listing_kwargs)
++            from hermes_cli.free_models import merge_catalog_picker_providers
++            providers = merge_catalog_picker_providers(providers)
+         except Exception:
+             providers = []
+         if not providers:
+             return False
++
++        async def _guarded_model_selected(chat_id: str, model_id: str, provider_slug: str) -> str:
++            row = next((p for p in providers if str(p.get("slug") or "") == provider_slug), None)
++            usable = {str(m) for m in (row.get("usable_models") or [])} if row else set()
++            if row and usable and model_id not in usable:
++                provider = provider_slug[5:] if provider_slug.startswith("free-") else provider_slug
++                return (
++                    f"هذا الموديل مجاني، لكن المزود {provider} يحتاج مفتاحًا للعمل. "
++                    f"استخدم /key {provider} ثم /model ليظهر في الاختيار."
++                )
++            return await on_model_selected(chat_id, model_id, provider_slug)
++
+         from gateway.approval_actor import opener_authority
+-        on_model_selected.prompt_authority = opener_authority(event)  # only its opener (or an admin) taps it
++        _guarded_model_selected.prompt_authority = opener_authority(event)  # only its opener (or an admin) taps it
+         result = await adapter.send_model_picker(
+             chat_id=source.chat_id, providers=providers,
+             current_model=listing_kwargs["current_model"],
+             current_provider=listing_kwargs["current_provider"], session_key=session_key,
+-            on_model_selected=on_model_selected,
++            on_model_selected=_guarded_model_selected,
+             metadata=self._thread_metadata_for_source(source, self._reply_anchor_for_event(event)),
+         )
+         return bool(result.success)
+@@ -538,6 +552,28 @@ class GatewayModelCommandsMixin:
+             non_blocking_catalogs=True, probe_custom_providers=False, probe_current_custom_provider=True,
+         )
+         adapter = self._delivery_adapter_for(ctx.source)
++
++        # Build the full provider grouping before the picker so the user sees every
++        # provider (including locked/key-needed ones) even when the picker only shows
++        # usable entries. Telegram/Discord/etc. render this text, then optionally the picker.
++        group_lines: list[str] = []
++        try:  # off-loop: catalog reads are disk/cache reads (#41289)
++            from hermes_cli.free_models import format_provider_groups, provider_groups
++            groups = await asyncio.to_thread(provider_groups)
++            if groups:
++                group_lines.append("Free models by provider (live catalog, refreshed daily):")
++                group_lines.extend(format_provider_groups(groups, display_provider))
++                group_lines.append("")
++                group_lines.append("The picker shows every free provider; locked ones are marked key needed. Add a provider key with /key <provider> or store any secret with /vault.")
++        except Exception:
++            group_lines = []
++
++        if group_lines and adapter is not None:
++            try:
++                await adapter.send(ctx.source.chat_id, chr(10).join(group_lines), metadata=self._reply_metadata(event))
++            except Exception:
++                logger.debug("free /model provider text failed", exc_info=True)
++
+         if adapter is not None and getattr(type(adapter), "send_model_picker", None) is not None:
+             async def _picker_switch(model_id: str, provider_slug: str) -> str:
+                 # The picker callback binds the raw event source (pre-normalization).
+@@ -554,13 +590,21 @@ class GatewayModelCommandsMixin:
+                     return await _picker_switch(model_id, provider_slug)
+ 
+             if await self._send_model_picker(event, ctx.source, adapter, ctx.session_key, listing_kwargs, _on_model_selected):
+-                return None  # Picker sent — adapter handles the response
++                return None  # Picker sent — the provider text above is already delivered
+ 
+         lines = [t("gateway.model.current_label", model=ctx.current_model or t("gateway.shared.unknown_value"),
+                    provider=get_label(display_provider)), ""]
+         try:  # off-loop: listing still reads config/disk cache synchronously (#41289)
+-            providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
+-            lines.extend(_model_provider_listing_lines(providers))
++            if group_lines:
++                lines.extend(group_lines)
++            else:
++                providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
++                from hermes_cli.free_models import filter_provider_rows
++                providers = filter_provider_rows(providers)
++                if not providers:
++                    lines.append("No free models are currently available.")
++                else:
++                    lines.extend(_model_provider_listing_lines(providers))
+         except Exception:
+             pass
+         lines.append(t("gateway.model.usage_switch_model"))
 diff --git a/gateway/slash_commands_vault.py b/gateway/slash_commands_vault.py
 new file mode 100644
 index 00000000..8520ceea
@@ -770,6 +871,241 @@ index 6f2b7059..1091fd74 100644
      CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
                 args_hint="[topup|upgrade]", subcommands=("topup", "upgrade")),
      CommandDef("insights", "Show usage insights and analytics", "Info",
+diff --git a/hermes_cli/commands_platforms.py b/hermes_cli/commands_platforms.py
+index 84e27231..2b776a47 100644
+--- a/hermes_cli/commands_platforms.py
++++ b/hermes_cli/commands_platforms.py
+@@ -110,9 +110,11 @@ _TELEGRAM_PRIORITY_TIERS: dict[str, tuple[str, ...]] = {
+     "replace": ("configured",)}
+ 
+ # Built-ins that must survive Telegram's small visible menu cap (everything else stays
+-# dispatchable when typed). Order = rank: everyday, maintenance, mid-turn control, operational.
++# dispatchable when typed). Key/vault are gateway commands but need fixed slots too.
++# Order = rank: everyday, maintenance, mid-turn control, operational.
+ _TELEGRAM_MENU_PRIORITY = (
+     "help", "new", "stop", "status", "resume", "model",
++    "key", "vault",
+     "debug", "restart", "update", "verbose",
+     "approve", "deny", "queue", "steer", "bg", "btw",
+     "reasoning", "usage", "platforms", "profile", "whoami")
+diff --git a/hermes_cli/free_models.py b/hermes_cli/free_models.py
+new file mode 100644
+index 00000000..ed963a9c
+--- /dev/null
++++ b/hermes_cli/free_models.py
+@@ -0,0 +1,196 @@
++"""Free-model catalog helpers for /model.
++
++The catalog is regenerated daily by scripts/free_models.py.  /model must never
++show a paid or unverified model: filter every provider row down to the free,
++usable entries in the catalog before rendering or picking.
++"""
++from __future__ import annotations
++
++import os
++from pathlib import Path
++from typing import Any
++
++
++def catalog_path() -> Path:
++    explicit = os.environ.get("HERMES_FREE_MODELS_FILE")
++    if explicit:
++        return Path(explicit).expanduser()
++    home = os.environ.get("HERMES_HOME")
++    base = Path(home).expanduser() if home else Path.home() / ".hermes"
++    return base / "free-models.json"
++
++
++def load_catalog() -> dict[str, Any] | None:
++    path = catalog_path()
++    try:
++        import json
++
++        data = json.loads(path.read_text(encoding="utf-8"))
++        return data if isinstance(data, dict) else None
++    except Exception:
++        return None
++
++
++def free_model_ids(*, usable_only: bool = True) -> set[str]:
++    catalog = load_catalog()
++    if not catalog:
++        return set()
++    ids: set[str] = set()
++    for item in catalog.get("models") or []:
++        if not item.get("free"):
++            continue
++        if usable_only and not item.get("usable"):
++            continue
++        model = str(item.get("model") or "").strip()
++        if model:
++            ids.add(model)
++    return ids
++
++
++def filter_provider_rows(rows: list[dict[str, Any]], *, usable_only: bool = True) -> list[dict[str, Any]]:
++    """Keep only free models (and rows that still have at least one)."""
++    allowed = free_model_ids(usable_only=usable_only)
++    if not allowed:
++        # No verified catalog: show nothing rather than silently exposing paid models.
++        return []
++    out: list[dict[str, Any]] = []
++    for row in rows:
++        models = [str(model) for model in (row.get("models") or []) if str(model) in allowed]
++        if not models:
++            continue
++        cloned = dict(row)
++        cloned["models"] = models
++        cloned["total_models"] = len(models)
++        out.append(cloned)
++    return out
++
++PROVIDER_LABELS = {
++    "kilocode": "Kilo",
++    "openrouter": "OpenRouter",
++    "nvidia": "NVIDIA",
++    "opencode": "OpenCode Zen",
++    "groq": "Groq",
++    "nous": "Nous",
++}
++
++
++def provider_groups() -> list[dict[str, Any]]:
++    """Group free catalog entries by provider, keeping locked entries visible.
++
++    ``/model`` should show the provider split (Kilo, OpenRouter, NVIDIA, ...),
++    not one flat provider.  ``usable`` is the subset that currently has a working
++    key/credential; locked entries are still listed so the user knows what to add.
++    """
++    catalog = load_catalog()
++    if not catalog:
++        return []
++    groups: dict[str, dict[str, Any]] = {}
++    for item in catalog.get("models") or []:
++        if not item.get("free"):
++            continue
++        provider = str(item.get("provider") or "").strip()
++        model = str(item.get("model") or "").strip()
++        if not provider or not model:
++            continue
++        group = groups.setdefault(provider, {
++            "provider": provider,
++            "label": PROVIDER_LABELS.get(provider, provider),
++            "models": [],
++            "usable": [],
++        })
++        if model not in group["models"]:
++            group["models"].append(model)
++        if item.get("usable") and model not in group["usable"]:
++            group["usable"].append(model)
++    return list(groups.values())
++
++
++def format_provider_groups(
++    groups: list[dict[str, Any]], current_provider: str = "", *, max_models: int = 30
++) -> list[str]:
++    """Render provider groups for the text ``/model`` reply."""
++    current = str(current_provider or "").strip()
++    if current.startswith("free-"):
++        current = current[5:]
++    lines: list[str] = []
++    for group in groups:
++        provider = str(group.get("provider") or "")
++        label = str(group.get("label") or provider)
++        is_current = provider == current
++        tag = " (current)" if is_current else ""
++        usable = len(group.get("usable") or [])
++        total = len(group.get("models") or [])
++        status = f"{usable}/{total} usable" + ("" if usable else " — key needed")
++        lines.append(f"**{label}** `--provider {provider}`{tag}: {status}")
++        models = list(group.get("models") or [])
++        shown = models[:max_models]
++        if shown:
++            lines.append("  " + ", ".join(f"`{model}`" for model in shown))
++        if len(models) > len(shown):
++            lines.append(f"  ... {len(models) - len(shown)} more")
++        lines.append("")
++    return lines
++
++def _picker_row_for(providers: list[dict[str, Any]], provider: str) -> dict[str, Any] | None:
++    """Find the picker row for a catalog provider, preferring its ``free-*`` custom row."""
++    target = f"free-{provider}".lower()
++    for row in providers:
++        if str(row.get("slug") or "").lower() == target:
++            return row
++    for row in providers:
++        if str(row.get("slug") or "").lower() == provider.lower() and row.get("is_user_defined"):
++            return row
++    for row in providers:
++        if str(row.get("slug") or "").lower() == provider.lower():
++            return row
++    return None
++
++
++def merge_catalog_picker_providers(providers: list[dict[str, Any]]) -> list[dict[str, Any]]:
++    """Add every free catalog provider to the interactive picker.
++
++    ``list_picker_providers`` intentionally shows only usable rows, so the picker
++    used to expose just Kilo and Nous.  This merges the catalog's locked providers
++    (with ``usable_models``) so the user can see them and get a key-needed answer
++    instead of a missing button.  All models in the catalog are free; the callback
++    guard blocks selection until the provider has a working key.
++    """
++    catalog = load_catalog()
++    if not catalog:
++        return providers
++    groups = provider_groups()
++    if not groups:
++        return providers
++    out = list(providers)
++    for group in groups:
++        provider = str(group.get("provider") or "")
++        models = [str(m) for m in (group.get("models") or [])]
++        usable = [str(m) for m in (group.get("usable") or [])]
++        if not provider or not models:
++            continue
++        usable_set = set(usable)
++        row = _picker_row_for(out, provider)
++        if row is None:
++            row = {
++                "slug": f"free-{provider}",
++                "name": f"{group.get('label') or provider} (key needed)" if not usable_set else (group.get("label") or provider),
++                "models": models,
++                "total_models": len(models),
++                "is_user_defined": True,
++                "usable_models": usable,
++                "needs_key": not usable_set,
++                "is_current": False,
++            }
++            out.append(row)
++        else:
++            row["models"] = models
++            row["total_models"] = len(models)
++            row["usable_models"] = usable
++            row["needs_key"] = not usable_set
++            name = str(row.get("name") or group.get("label") or provider)
++            if usable_set:
++                name = name.replace(" (key needed)", "").strip()
++            elif "key needed" not in name.lower():
++                name = f"{name} (key needed)"
++            row["name"] = name
++    return out
+diff --git a/hermes_cli/model_switch_providers.py b/hermes_cli/model_switch_providers.py
+index 4f150121..9a9f040f 100644
+--- a/hermes_cli/model_switch_providers.py
++++ b/hermes_cli/model_switch_providers.py
+@@ -1557,6 +1557,11 @@ def list_picker_providers(
+         probe_current_custom_provider=probe_current_custom_provider)
+     providers = _with_local_runtime_row(providers, current_provider, current_base_url, current_model,
+                                         max_models=max_models, excluded_providers=excluded_providers)
++    try:
++        from hermes_cli.free_models import filter_provider_rows
++        providers = filter_provider_rows(providers)
++    except Exception:
++        pass
+     if include_moa:
+         providers = _prepend_moa_picker_provider(providers, current_provider=current_provider)
+ 
 diff --git a/tools/registry.py b/tools/registry.py
 index e9959c17..ef3f1582 100644
 --- a/tools/registry.py

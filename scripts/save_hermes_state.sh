@@ -12,7 +12,7 @@ mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/.save.lock"
 flock 9
 
-ITEMS=(config.yaml state.db sessions skills memory memories auth.json vault)
+ITEMS=(config.yaml state.db sessions skills memory memories auth.json vault .env)
 if [ "${INCLUDE_BROWSER_PROFILE:-0}" = "1" ]; then
   ITEMS+=(browser-profile)
 fi
