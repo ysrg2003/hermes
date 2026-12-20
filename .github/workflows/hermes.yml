@@ -137,7 +137,19 @@ jobs:
             echo "could not apply free-model patch" >&2
             exit 1
           fi
-          python3 - <<'PY'
+          HERMES_PY=""
+          for candidate in "$INSTALL_DIR/venv/bin/python" "$INSTALL_DIR/.venv/bin/python" "$HOME/.local/share/hermes/venv/bin/python3"; do
+            if [ -x "$candidate" ] && "$candidate" -c 'import hermes_cli' 2>/dev/null; then
+              HERMES_PY="$candidate"
+              break
+            fi
+          done
+          if [ -z "$HERMES_PY" ]; then
+            echo "could not find the Hermes virtualenv" >&2
+            exit 1
+          fi
+          echo "HERMES_PY=$HERMES_PY" >> "$GITHUB_ENV"
+          "$HERMES_PY" - <<'PY'
           import hermes_cli
           import hermes_cli.free_models
           print("hermes_cli:", hermes_cli.__file__)
@@ -201,7 +213,7 @@ jobs:
       - name: Verify free /model catalog
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          "$HERMES_PY" - <<'PY'
           import json
           import os
           from hermes_cli.free_models import free_model_ids
