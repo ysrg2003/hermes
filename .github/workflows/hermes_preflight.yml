@@ -8,8 +8,6 @@ permissions:
 
 env:
   PIN_MODEL: upstage/solar-mini-4-5:free
-  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
 jobs:
   preflight:
@@ -54,24 +52,16 @@ jobs:
           print("model pin ok")
           PY
 
-      - name: Check Supabase sync (skips if not configured)
+      - name: Check state repo
         run: |
           set -euo pipefail
-          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
-            echo "supabase not configured; skipping restore/save preflight"
-            exit 0
-          fi
-          python3 scripts/supabase_sync.py save
-          python3 scripts/supabase_sync.py restore
-          echo "supabase sync ok"
+          test -d state
+          git -C state rev-parse --is-inside-work-tree
+          echo "state repo ok"
 
       - name: Summary
         run: |
           set -euo pipefail
           echo "Hermes: $(hermes --version)"
           echo "Pinned model: $PIN_MODEL"
-          if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
-            echo "Supabase: configured"
-          else
-            echo "Supabase: not configured (state repo fallback active)"
-          fi
+          echo "State repo: ysrg2003/hermes-state (durable database)"

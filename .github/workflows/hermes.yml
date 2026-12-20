@@ -42,8 +42,6 @@ env:
   STATE_DIR: ${{ github.workspace }}/state
   PROVIDER: nous
   PIN_MODEL: ${{ inputs.pin_model || 'upstage/solar-mini-4-5:free' }}
-  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
   STATE_SAVE_SECONDS: ${{ inputs.state_save_seconds || '300' }}
   CONTEXT_MAX_TOKENS: "200000"
@@ -148,7 +146,6 @@ jobs:
               cp -a "$STATE_DIR/$item" "$HERMES_HOME/"
             fi
           done
-          python3 scripts/supabase_sync.py restore
 
       - name: Pick free model
         id: model

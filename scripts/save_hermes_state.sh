@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Snapshot the Hermes home into the private state repo and optionally Supabase.
+# Snapshot the Hermes home into the private state repo (the durable database).
 set -euo pipefail
 
 : "${STATE_DIR:?STATE_DIR is required}"
@@ -35,7 +35,3 @@ fi
 
 git commit -m "chore: state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
 git push origin HEAD
-
-if [ -n "${PUBLIC_REPO:-}" ] && [ -f "$PUBLIC_REPO/scripts/supabase_sync.py" ]; then
-  python3 "$PUBLIC_REPO/scripts/supabase_sync.py" save || true
-fi
