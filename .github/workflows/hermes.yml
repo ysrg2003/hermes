@@ -134,7 +134,7 @@ jobs:
           # Reapply from the clean install every run: the install cache can restore a
           # previous patched tree, and an "already applied" check would skip new patches.
           git -C "$SOURCE_DIR" checkout -- .
-          rm -f "$SOURCE_DIR/gateway/slash_commands_keys.py"
+          rm -f "$SOURCE_DIR/gateway/slash_commands_keys.py" "$SOURCE_DIR/hermes_cli/free_models.py"
           git -C "$SOURCE_DIR" apply "$PATCH"
           git -C "$SOURCE_DIR" apply "$API_PATCH"
           cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
