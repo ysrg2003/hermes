@@ -1,0 +1,107 @@
+name: Browser Profile Persistence Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  STATE_DIR: ${{ github.workspace }}/state
+  HERMES_HOME: ${{ github.workspace }}/home
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout public repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Checkout private state repo
+        uses: actions/checkout@v4
+        with:
+          repository: ysrg2003/hermes-state
+          token: ${{ secrets.STATE_REPO_TOKEN }}
+          path: state
+          persist-credentials: true
+
+      - name: Install Playwright
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+
+      - name: Write marker into browser profile
+        run: |
+          set -euo pipefail
+          mkdir -p "$HERMES_HOME"
+          python3 - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+          profile = os.path.join(os.environ["HERMES_HOME"], "browser-profile")
+          with sync_playwright() as p:
+              context = p.chromium.launch_persistent_context(profile)
+              page = context.pages[0] if context.pages else context.new_page()
+              page.goto("https://example.com")
+              page.evaluate("localStorage.setItem('persist_marker', 'browser-persist-ok')")
+              context.close()
+          print("marker written")
+          PY
+          rm -f "$HERMES_HOME/browser-profile/SingletonLock" \
+                "$HERMES_HOME/browser-profile/SingletonSocket" \
+                "$HERMES_HOME/browser-profile/SingletonCookie" \
+                "$HERMES_HOME/browser-profile/DevToolsActivePort"
+
+      - name: Save browser profile to state repo
+        env:
+          STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN }}
+          INCLUDE_BROWSER_PROFILE: "1"
+        run: |
+          set -euo pipefail
+          bash scripts/save_hermes_state.sh
+
+  read:
+    needs: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout private state repo
+        uses: actions/checkout@v4
+        with:
+          repository: ysrg2003/hermes-state
+          token: ${{ secrets.STATE_REPO_TOKEN }}
+          path: state
+          persist-credentials: true
+
+      - name: Install Playwright
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+
+      - name: Read marker from restored browser profile
+        run: |
+          set -euo pipefail
+          PROFILE="$STATE_DIR/browser-profile"
+          test -d "$PROFILE"
+          rm -f "$PROFILE/SingletonLock" \
+                "$PROFILE/SingletonSocket" \
+                "$PROFILE/SingletonCookie" \
+                "$PROFILE/DevToolsActivePort"
+          python3 - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+          profile = os.path.join(os.environ["STATE_DIR"], "browser-profile")
+          with sync_playwright() as p:
+              context = p.chromium.launch_persistent_context(profile)
+              page = context.pages[0] if context.pages else context.new_page()
+              page.goto("https://example.com")
+              value = page.evaluate("localStorage.getItem('persist_marker')")
+              print("MARKER", value)
+              assert value == "browser-persist-ok", value
+              context.close()
+          print("browser profile persisted and restored")
+          PY

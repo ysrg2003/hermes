@@ -12,7 +12,11 @@ mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/.save.lock"
 flock 9
 
-for item in config.yaml state.db sessions skills memory memories auth.json; do
+ITEMS=(config.yaml state.db sessions skills memory memories auth.json)
+if [ "${INCLUDE_BROWSER_PROFILE:-0}" = "1" ]; then
+  ITEMS+=(browser-profile)
+fi
+for item in "${ITEMS[@]}"; do
   if [ -e "$HERMES_HOME/$item" ]; then
     mkdir -p "$STATE_DIR"
     cp -a "$HERMES_HOME/$item" "$STATE_DIR/"
