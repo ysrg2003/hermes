@@ -128,7 +128,8 @@ jobs:
         run: |
           set -euo pipefail
           PATCH="$GITHUB_WORKSPACE/patches/free-models.patch"
-          SOURCE_DIR="$GITHUB_WORKSPACE/.hermes/hermes-agent"
+          INSTALL_DIR="$GITHUB_WORKSPACE/.hermes/hermes-agent"
+          SOURCE_DIR="$INSTALL_DIR"
           if git -C "$SOURCE_DIR" apply --check "$PATCH" 2>/dev/null; then
             git -C "$SOURCE_DIR" apply "$PATCH"
           elif grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py" 2>/dev/null; then
