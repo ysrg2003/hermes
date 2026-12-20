@@ -784,7 +784,7 @@ index e9959c17..ef3f1582 100644
      "tools.session_search_tool",
 diff --git a/tools/secrets_tools.py b/tools/secrets_tools.py
 new file mode 100644
-index 00000000..c4fbbbdf
+index 00000000..3bea7305
 --- /dev/null
 +++ b/tools/secrets_tools.py
 @@ -0,0 +1,270 @@
@@ -998,15 +998,6 @@ index 00000000..c4fbbbdf
 +    is_async=True, emoji="🔑", self_checked_args=("provider", "value"),
 +)
 +
-+registry.register(
-+    name="provider_key_list", toolset="hermes-cli", schema=PROVIDER_KEY_LIST_SCHEMA, handler=_provider_key_list,
-+    emoji="🔑",
-+)
-+registry.register(
-+    name="provider_key_remove", toolset="hermes-cli", schema=PROVIDER_KEY_REMOVE_SCHEMA, handler=_provider_key_remove,
-+    emoji="🗑️", self_checked_args=("provider",),
-+)
-+
 +def _provider_key_list(args, **kw):
 +    from hermes_cli.config_env_routing import read_env_setting
 +    from gateway.slash_commands_keys import API_KEYS
@@ -1058,6 +1049,15 @@ index 00000000..c4fbbbdf
 +        "required": ["provider"],
 +    },
 +}
++
++registry.register(
++    name="provider_key_list", toolset="hermes-cli", schema=PROVIDER_KEY_LIST_SCHEMA, handler=_provider_key_list,
++    emoji="🔑",
++)
++registry.register(
++    name="provider_key_remove", toolset="hermes-cli", schema=PROVIDER_KEY_REMOVE_SCHEMA, handler=_provider_key_remove,
++    emoji="🗑️", self_checked_args=("provider",),
++)
 diff --git a/tools/toolsets.py b/tools/toolsets.py
 index 25a1efed..d0e54401 100644
 --- a/tools/toolsets.py
