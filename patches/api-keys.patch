@@ -774,7 +774,7 @@ diff --git a/hermes_cli/commands_platforms.py b/hermes_cli/commands_platforms.py
 index 84e27231..2b776a47 100644
 --- a/hermes_cli/commands_platforms.py
 +++ b/hermes_cli/commands_platforms.py
-@@ -110,9 +110,11 @@ _TELEGRAM_PRIORITY_TIERS: dict[str, tuple[str, ...]] = {
+@@ -110,9 +110,12 @@ _TELEGRAM_PRIORITY_TIERS: dict[str, tuple[str, ...]] = {
      "replace": ("configured",)}
  
  # Built-ins that must survive Telegram's small visible menu cap (everything else stays
@@ -783,6 +783,7 @@ index 84e27231..2b776a47 100644
 +# Order = rank: everyday, maintenance, mid-turn control, operational.
  _TELEGRAM_MENU_PRIORITY = (
      "help", "new", "stop", "status", "resume", "model",
++    "login",
 +    "key", "vault",
      "debug", "restart", "update", "verbose",
      "approve", "deny", "queue", "steer", "bg", "btw",
