@@ -69,14 +69,14 @@ jobs:
               exit 0
             fi
             python3 - <<'PY' || true
-import json
-from pathlib import Path
-try:
-    data = json.loads(Path('/tmp/supabase_migration.json').read_text())
-    print(str(data)[:800])
-except Exception:
-    print(Path('/tmp/supabase_migration.json').read_text(errors='replace')[:800])
-PY
+            import json
+            from pathlib import Path
+            try:
+                data = json.loads(Path('/tmp/supabase_migration.json').read_text())
+                print(str(data)[:800])
+            except Exception:
+                print(Path('/tmp/supabase_migration.json').read_text(errors='replace')[:800])
+            PY
           done
           echo "No available Supabase credential can execute DDL; schema remains optional."
           exit 0
