@@ -133,7 +133,7 @@ jobs:
           # Reapply from the clean install every run: the install cache can restore a
           # previous patched tree, and an "already applied" check would skip new patches.
           git -C "$SOURCE_DIR" checkout -- .
-          git -C "$SOURCE_DIR" clean -fd
+          git -C "$SOURCE_DIR" clean -fd -- gateway/slash_commands_keys.py
           if git -C "$SOURCE_DIR" apply --check "$PATCH" 2>/dev/null; then
             git -C "$SOURCE_DIR" apply "$PATCH"
           elif grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py" 2>/dev/null; then
