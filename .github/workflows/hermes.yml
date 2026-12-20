@@ -44,7 +44,8 @@ env:
   PIN_MODEL: ${{ inputs.pin_model || 'upstage/solar-mini-4-5:free' }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
   STATE_SAVE_SECONDS: ${{ inputs.state_save_seconds || '300' }}
-  CONTEXT_MAX_TOKENS: "200000"
+  # Solar Mini 4.5 free window is 524288 tokens (Nous catalog).
+  CONTEXT_MAX_TOKENS: "524288"
   CONTEXT_WARN_PERCENT: "60"
   CONTEXT_BRANCH_PERCENT: "70"
 
