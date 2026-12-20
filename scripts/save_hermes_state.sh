@@ -27,7 +27,7 @@ git config user.email "hermes-state-bot@users.noreply.github.com"
 git fetch origin main
 git rebase origin/main 2>/dev/null || git reset --hard origin/main
 
-git add -A
+git add -A -- . ':(exclude).save.lock'
 if git diff --cached --quiet; then
   echo "No state changes."
   exit 0
