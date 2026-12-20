@@ -12,11 +12,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import stat
 import sys
 import tempfile
 from pathlib import Path
 
 from gateway.slash_commands_keys import GatewayKeyCommandsMixin
+from gateway.slash_commands_vault import GatewayVaultCommandsMixin
+from hermes_cli.free_models import format_provider_groups, provider_groups
 
 
 class _Source:
@@ -35,11 +38,15 @@ class _Event:
         return self.content.split(None, 1)[1] if " " in self.content else ""
 
 
-class _Runner(GatewayKeyCommandsMixin):
+class _Runner(GatewayKeyCommandsMixin, GatewayVaultCommandsMixin):
     def __init__(self) -> None:
         self._key_pending: dict = {}
+        self._vault_pending: dict = {}
 
     def _key_allowed(self, source) -> bool:
+        return True
+
+    def _vault_allowed(self, source) -> bool:
         return True
 
 
@@ -57,6 +64,8 @@ def main() -> int:
         # Unbound calls keep the test independent of GatewayRunner construction.
         handle = GatewayKeyCommandsMixin._handle_key_command.__get__(runner, GatewayKeyCommandsMixin)
         pending_reply = GatewayKeyCommandsMixin._hm_pending_key_reply.__get__(runner, GatewayKeyCommandsMixin)
+        vault_handle = GatewayVaultCommandsMixin._handle_vault_command.__get__(runner, GatewayVaultCommandsMixin)
+        vault_pending = GatewayVaultCommandsMixin._hm_pending_vault_reply.__get__(runner, GatewayVaultCommandsMixin)
 
         start = _Event("/key openrouter")
         first = _run(handle(start))
@@ -80,20 +89,54 @@ def main() -> int:
         assert "تم حذف" in removed, removed
         assert f"OPENROUTER_API_KEY={key}" not in env_path.read_text(), "key still present after remove"
 
+        # A general vault entry must be encrypted, hidden from list, bindable to an env
+        # var, and removable without leaking the value.
+        vault_start = _Event("/vault set github_token")
+        vault_first = _run(vault_handle(vault_start))
+        assert "الرسالة التالية" in vault_first, vault_first
+        vault_secret = "***"
+        vault_stored = _run(vault_pending(_Event(vault_secret), vault_start.source))
+        assert "تم حفظ" in vault_stored, vault_stored
+        assert vault_secret not in vault_stored, "vault value leaked in reply"
+        vault_listed = _run(vault_handle(_Event("/vault list")))
+        assert "github_token" in vault_listed, vault_listed
+        assert vault_secret not in vault_listed, "vault value leaked in /vault list"
+        vault_dir = Path(temp.name, "vault")
+        blob = (vault_dir / "secrets.json.enc").read_bytes()
+        assert vault_secret.encode() not in blob, "vault plaintext found in ciphertext"
+        if os.name == "posix":
+            assert stat.S_IMODE((vault_dir / "secrets.json.enc").stat().st_mode) == 0o600
+            assert stat.S_IMODE((vault_dir / "secrets.key").stat().st_mode) == 0o600
+            assert stat.S_IMODE(vault_dir.stat().st_mode) == 0o700
+        bound = _run(vault_handle(_Event("/vault env github_token GITHUB_TOKEN")))
+        assert "GITHUB_TOKEN" in bound, bound
+        assert vault_secret not in bound, "vault value leaked in /vault env"
+        assert os.environ.get("GITHUB_TOKEN") == vault_secret
+        vault_removed = _run(vault_handle(_Event("/vault remove github_token")))
+        assert "تم حذف" in vault_removed, vault_removed
+        assert "github_token" not in _run(vault_handle(_Event("/vault list")))
+        assert "GITHUB_TOKEN" not in os.environ
+
         # A key added in chat should also unlock the provider in the local catalog.
         os.environ["PUBLIC_REPO"] = ""  # skip the external configure script in the unit test
         catalog = Path(temp.name, "free-models.json")
         catalog.write_text(json.dumps({"models": [
-            {"provider": "openrouter", "model": "openrouter/free", "free": True, "usable": False}
+            {"provider": "openrouter", "model": "openrouter/free", "free": True, "usable": False},
+            {"provider": "kilocode", "model": "kilo-auto/free", "free": True, "usable": True},
         ]}), encoding="utf-8")
         _run(handle(_Event("/key openrouter")))
         second_key = "sk-test-2"
         stored2 = _run(pending_reply(_Event(second_key), _Event(second_key).source))
         assert "تم حفظ" in stored2, stored2
-        unlocked = json.loads(catalog.read_text(encoding="utf-8"))["models"][0]
-        assert unlocked.get("usable") is True, unlocked
-        assert "الكاتالوج" in stored2, stored2
-        print("API key chat command OK (store/list/remove, catalog unlock, no echo)")
+        unlocked = json.loads(catalog.read_text(encoding="utf-8"))["models"]
+        assert next(m for m in unlocked if m["provider"] == "openrouter").get("usable") is True
+        assert next(m for m in unlocked if m["provider"] == "kilocode").get("usable") is True
+        groups = provider_groups()
+        group_text = chr(10).join(format_provider_groups(groups, "free-kilocode"))
+        assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
+        assert "key needed" not in group_text, group_text  # both usable in this fixture
+        assert "kilo-auto/free" in group_text and "openrouter/free" in group_text, group_text
+        print("API key chat command OK (store/list/remove, vault, catalog unlock, grouping, no echo)")
         return 0
     finally:
         if old_home is None:

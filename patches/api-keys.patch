@@ -1,5 +1,5 @@
 diff --git a/gateway/run_busy.py b/gateway/run_busy.py
-index 4f3a3eaf..82c8921f 100644
+index 4f3a3eaf..6e07b640 100644
 --- a/gateway/run_busy.py
 +++ b/gateway/run_busy.py
 @@ -1301,7 +1301,7 @@ class GatewayBusySessionMixin:
@@ -7,19 +7,31 @@ index 4f3a3eaf..82c8921f 100644
          "status", "context", "restart", "approve", "deny", "pause", "discard", "agents", "bg", "btw",
          "kanban", "busy", "yolo", "verbose", "footer", "mute", "help",
 -        "profile", "login", "update", "version", "autoprune",
-+        "profile", "login", "key", "update", "version", "autoprune",
++        "profile", "login", "key", "vault", "update", "version", "autoprune",
      )
      # Dispatched only on the idle path (busy dispatch has its own allowlist).
      _IDLE_COMMANDS = (
+@@ -1309,7 +1309,7 @@ class GatewayBusySessionMixin:
+         "approvals", "model", "personality", "suggestions", "save", "retry",
+         "sethome", "compress", "usage", "billing", "insights", "reload",
+         "bundles", "debug", "title", "resume", "branch", "rollback", "diff", "goal",
+-        "loop", "refine", "review", "voice", "curator",
++        "loop", "refine", "review", "voice", "curator", "vault",
+     )
+ 
+     def _command_handler_table(self, names) -> dict[str, Any]:
 diff --git a/gateway/run_inbound.py b/gateway/run_inbound.py
-index 2fe83d48..e90583b8 100644
+index 2fe83d48..48b5c471 100644
 --- a/gateway/run_inbound.py
 +++ b/gateway/run_inbound.py
-@@ -1398,6 +1398,11 @@ class GatewayInboundMixin(
+@@ -1398,6 +1398,14 @@ class GatewayInboundMixin(
          if _owned:
              return _authority_reply
  
 +        if not is_internal:
++            _pending_vault_reply = await self._hm_pending_vault_reply(event, source, _quick_key)
++            if _pending_vault_reply is not None:
++                return _pending_vault_reply
 +            _pending_key_reply = await self._hm_pending_key_reply(event, source, _quick_key)
 +            if _pending_key_reply is not None:
 +                return _pending_key_reply
@@ -27,22 +39,205 @@ index 2fe83d48..e90583b8 100644
          # Evict a leaked/reaped ``_running_agents`` slot before the busy-session fast-path.
          self._hm_evict_idle_stale_agent(_quick_key)
          if self._is_session_running(_quick_key):
+diff --git a/gateway/secrets_vault.py b/gateway/secrets_vault.py
+new file mode 100644
+index 00000000..ddcae276
+--- /dev/null
++++ b/gateway/secrets_vault.py
+@@ -0,0 +1,174 @@
++"""Encrypted chat vault for arbitrary secrets.
++
++The browser vault is for saved page logins.  This is a separate, small
++provider-agnostic vault for chat-delivered secrets such as GitHub tokens,
++NVIDIA keys, or anything else the user wants to store without putting it in
++``.env``.  Values are encrypted at rest with Fernet; the key and ciphertext are
++``0600`` under ``$HERMES_HOME/vault/`` (directory ``0700``).
++
++The gateway never returns a value through a chat command: ``/vault list`` shows
++names (and any environment variable they are bound to), never values.
++"""
++from __future__ import annotations
++
++import json
++import os
++import re
++import threading
++from datetime import datetime, timezone
++from pathlib import Path
++from typing import Any
++
++try:
++    from cryptography.fernet import Fernet
++except ImportError as exc:  # pragma: no cover - the gateway dependency already includes it
++    raise RuntimeError("cryptography is required for the chat vault") from exc
++
++
++_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
++_ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
++_LOCK = threading.Lock()
++
++
++class VaultError(Exception):
++    """A vault failure safe to show the user (never includes a secret value)."""
++
++
++def _atomic_write(path: Path, data: bytes, mode: int = 0o600) -> None:
++    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
++    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
++    try:
++        with os.fdopen(fd, "wb") as fh:
++            fh.write(data)
++            fh.flush()
++            os.fsync(fh.fileno())
++        os.replace(tmp, path)
++        try:
++            os.chmod(path, mode)
++        except OSError:
++            pass
++    finally:
++        try:
++            tmp.unlink()
++        except FileNotFoundError:
++            pass
++
++
++def _now() -> str:
++    return datetime.now(timezone.utc).isoformat()
++
++
++class SecretsVault:
++    """A small encrypted name -> secret store for chat-delivered values."""
++
++    def __init__(self, base_dir: str | Path | None = None) -> None:
++        home = Path(os.environ.get("HERMES_HOME") or "~/.hermes").expanduser()
++        self._base = Path(base_dir).expanduser() if base_dir is not None else home / "vault"
++        self._vault_path = self._base / "secrets.json.enc"
++        self._key_path = self._base / "secrets.key"
++
++    def _ensure_dir(self) -> None:
++        self._base.mkdir(parents=True, exist_ok=True, mode=0o700)
++        try:
++            os.chmod(self._base, 0o700)
++        except OSError:
++            pass
++
++    def _key(self) -> bytes:
++        self._ensure_dir()
++        if self._key_path.exists():
++            key = self._key_path.read_bytes().strip()
++            if key:
++                return key
++        if self._vault_path.exists():
++            # Never mint a new key over existing ciphertext: that would make the
++            # old entries unrecoverable.
++            raise VaultError("the vault key is missing; refusing to overwrite the encrypted vault")
++        key = Fernet.generate_key()
++        _atomic_write(self._key_path, key + b"\n", 0o600)
++        return key
++
++    def _fernet(self) -> Fernet:
++        return Fernet(self._key())
++
++    def _read_locked(self) -> list[dict[str, Any]]:
++        if not self._vault_path.exists():
++            return []
++        blob = self._vault_path.read_bytes()
++        try:
++            raw = self._fernet().decrypt(blob)
++        except Exception as exc:
++            raise VaultError("the vault could not be decrypted") from exc
++        try:
++            data = json.loads(raw.decode("utf-8"))
++        except Exception as exc:
++            raise VaultError("the vault is corrupted") from exc
++        items = data.get("items") if isinstance(data, dict) else None
++        return items if isinstance(items, list) else []
++
++    def _write_locked(self, items: list[dict[str, Any]]) -> None:
++        payload = json.dumps({"version": 1, "items": items}, ensure_ascii=False, indent=2).encode("utf-8")
++        _atomic_write(self._vault_path, self._fernet().encrypt(payload), 0o600)
++
++    def set(self, name: str, value: str, env: str | None = None) -> dict[str, Any]:
++        name = (name or "").strip()
++        value = "" if value is None else str(value)
++        if not _NAME_RE.match(name):
++            raise VaultError("invalid secret name (use letters, digits, dot, dash or underscore)")
++        if not value:
++            raise VaultError("secret value is empty")
++        if env is not None:
++            env = str(env).strip()
++            if not _ENV_RE.match(env):
++                raise VaultError("invalid environment variable name")
++        with _LOCK:
++            self._ensure_dir()
++            items = self._read_locked()
++            now = _now()
++            existing = next((item for item in items if item.get("name") == name), None)
++            if existing is None:
++                item = {
++                    "name": name,
++                    "value": value,
++                    "env": env,
++                    "created_at": now,
++                    "updated_at": now,
++                }
++                items.append(item)
++            else:
++                existing.update({"value": value, "env": env, "updated_at": now})
++                item = existing
++            self._write_locked(items)
++            return {"name": item["name"], "env": item.get("env"), "updated_at": item["updated_at"]}
++
++    def meta(self, name: str) -> dict[str, Any] | None:
++        with _LOCK:
++            for item in self._read_locked():
++                if item.get("name") == name:
++                    return {key: item.get(key) for key in ("name", "env", "created_at", "updated_at")}
++            return None
++
++    def names(self) -> list[dict[str, Any]]:
++        with _LOCK:
++            return [
++                {key: item.get(key) for key in ("name", "env", "created_at", "updated_at")}
++                for item in self._read_locked()
++            ]
++
++    def get(self, name: str) -> str | None:
++        with _LOCK:
++            for item in self._read_locked():
++                if item.get("name") == name:
++                    return str(item.get("value") or "")
++            return None
++
++    def remove(self, name: str) -> dict[str, Any] | None:
++        name = (name or "").strip()
++        with _LOCK:
++            items = self._read_locked()
++            remaining = [item for item in items if item.get("name") != name]
++            if len(remaining) == len(items):
++                return None
++            removed = next(item for item in items if item.get("name") == name)
++            self._write_locked(remaining)
++            return {"name": removed.get("name"), "env": removed.get("env")}
+\ No newline at end of file
 diff --git a/gateway/slash_commands.py b/gateway/slash_commands.py
-index f74faa11..b64c0bce 100644
+index f74faa11..90bc5235 100644
 --- a/gateway/slash_commands.py
 +++ b/gateway/slash_commands.py
-@@ -31,6 +31,7 @@ from gateway.session_transcript import TranscriptReadError
+@@ -31,6 +31,8 @@ from gateway.session_transcript import TranscriptReadError
  from gateway.slash_commands_goals import GatewayGoalCommandsMixin
  from gateway.slash_commands_model import GatewayModelCommandsMixin
  from gateway.slash_commands_session import GatewaySessionCommandsMixin
 +from gateway.slash_commands_keys import GatewayKeyCommandsMixin
++from gateway.slash_commands_vault import GatewayVaultCommandsMixin
  from gateway.slash_commands_login import GatewayLoginCommandsMixin
  from gateway.slash_commands_status import GatewayStatusCommandsMixin, history_unreadable
  from hermes_cli.config import atomic_config_write, cfg_get
-@@ -194,6 +195,7 @@ def _local_audio_status_lines(source) -> list[str]:
+@@ -194,6 +196,8 @@ def _local_audio_status_lines(source) -> list[str]:
      return ["", *devices] if devices else []
  
  class GatewaySlashCommandsMixin(
++    GatewayVaultCommandsMixin,
 +    GatewayKeyCommandsMixin,
      GatewayLoginCommandsMixin,
      GatewayModelCommandsMixin,
@@ -358,17 +553,220 @@ index 00000000..919de2d0
 +            return False, f"HTTP {exc.code}"
 +        except Exception as exc:
 +            return False, type(exc).__name__
+diff --git a/gateway/slash_commands_vault.py b/gateway/slash_commands_vault.py
+new file mode 100644
+index 00000000..8520ceea
+--- /dev/null
++++ b/gateway/slash_commands_vault.py
+@@ -0,0 +1,193 @@
++"""``/vault`` commands for arbitrary chat-delivered secrets.
++
++This is intentionally separate from ``/key``: ``/key`` knows a handful of
++provider endpoints and can unlock that provider's free-model catalog, while
++``/vault`` stores any named secret (GitHub token, corporate API, etc.) without
++guessing an endpoint.  Values are written by ``gateway/secrets_vault.py`` and
++are never echoed back.
++"""
++from __future__ import annotations
++
++import os
++import time
++from typing import Any
++
++from gateway.secrets_vault import SecretsVault, VaultError
++from gateway.slash_commands_keys import _paired_dm, _source_key
++
++_VAULT_PENDING_TTL = 300.0
++
++
++def _vault_pending_map(self: Any) -> dict[tuple[str, str, str], dict[str, Any]]:
++    pending = getattr(self, "_vault_pending", None)
++    if not isinstance(pending, dict):
++        pending = self._vault_pending = {}
++    return pending
++
++
++def _vault_pending_get(self: Any, source: Any) -> dict[str, Any] | None:
++    entry = _vault_pending_map(self).get(_source_key(source))
++    if entry is None:
++        return None
++    if float(entry.get("expires") or 0) < time.monotonic():
++        _vault_pending_map(self).pop(_source_key(source), None)
++        return None
++    return entry
++
++
++def _vault_pending_set(self: Any, source: Any, name: str) -> None:
++    _vault_pending_map(self)[_source_key(source)] = {
++        "name": name,
++        "expires": time.monotonic() + _VAULT_PENDING_TTL,
++    }
++
++
++def _vault_pending_pop(self: Any, source: Any) -> dict[str, Any] | None:
++    return _vault_pending_map(self).pop(_source_key(source), None)
++
++
++class GatewayVaultCommandsMixin:
++    """``/vault`` handlers for the gateway."""
++
++    def _vault_allowed(self, source: Any) -> bool:
++        return _paired_dm(self, source)
++
++    async def _hm_pending_vault_reply(self, event: Any, source: Any, session_key: str = "") -> str | None:
++        """Intercept the follow-up message before it reaches the agent."""
++        entry = _vault_pending_get(self, source)
++        if entry is None:
++            return None
++        content = str(getattr(event, "content", "") or "").strip()
++        if not content or content.startswith("/"):
++            _vault_pending_set(self, source, str(entry["name"]))
++            if not content:
++                return "أرسل القيمة في الرسالة التالية، أو /vault cancel لإلغاء."
++            return "الرسالة تبدأ بـ / وهذا ليس قيمة. أرسل القيمة فقط، أو /vault cancel لإلغاء."
++        return await self._vault_store(str(entry["name"]), content, event, one_step=False)
++
++    async def _vault_store(self, name: str, value: str, event: Any, *, one_step: bool) -> str:
++        try:
++            SecretsVault().set(name, value)
++        except VaultError as exc:
++            return f"لم أستطع حفظ السر: {exc}"
++        suffix = " استخدم رسالتين بالفعل حتى لا تبقى القيمة في سجل المحادثة." if one_step else ""
++        return f"تم حفظ السر '{name}' في الخزينة المشفّرة (بدون عرض القيمة).{suffix}"
++
++    async def _handle_vault_command(self, event: Any) -> str:
++        source = getattr(event, "source", None)
++        if source is None or not self._vault_allowed(source):
++            return "أضف الأسرار من محادثة خاصة (DM) مع البوت، وليس من مجموعة."
++        args = str(event.get_command_args() or "").strip()
++        if not args:
++            return self._vault_usage()
++
++        parts = args.split(None, 2)
++        action = parts[0].lower()
++        if action in {"list", "ls"}:
++            return self._vault_list()
++        if action in {"remove", "rm", "delete"}:
++            if len(parts) != 2:
++                return "الاستخدام: /vault remove <name>"
++            return self._vault_remove(parts[1])
++        if action == "env":
++            if len(parts) != 3:
++                return "الاستخدام: /vault env <name> <ENV_VAR>"
++            return self._vault_env(parts[1], parts[2])
++        if action in {"unenv", "unbind"}:
++            if len(parts) != 2:
++                return "الاستخدام: /vault unenv <name>"
++            return self._vault_unenv(parts[1])
++        if action == "cancel":
++            _vault_pending_pop(self, source)
++            return "ألغيت جمع القيمة. لم يُحفظ شيء."
++        if action == "set":
++            if len(parts) < 2:
++                return "الاستخدام: /vault set <name> ثم القيمة في الرسالة التالية، أو /vault set <name> <value>."
++            name = parts[1]
++            if len(parts) == 2:
++                _vault_pending_set(self, source, name)
++                return (
++                    f"أرسل قيمة '{name}' في الرسالة التالية فقط. "
++                    "لن تعرضها لك الخزينة، وستُحفظ مشفّرة. /vault cancel لإلغاء."
++                )
++            value = parts[2].strip()
++            if not value:
++                return "القيمة فارغة. أرسلها في الرسالة التالية، أو /vault cancel لإلغاء."
++            return await self._vault_store(name, value, event, one_step=True)
++
++        return self._vault_unknown(action)
++
++    def _vault_usage(self) -> str:
++        return (
++            "إدارة أسرار arbitrary من المحادثة:\n"
++            "/vault set <name> — سأطلب منك القيمة في الرسالة التالية\n"
++            "/vault set <name> <value> — إدخال مباشر (قد يبقى في سجل المحادثة)\n"
++            "/vault list — عرض الأسماء فقط (بدون قيم)\n"
++            "/vault env <name> <ENV_VAR> — جعل القيمة متاحة كمتغير بيئة للعملية الحالية\n"
++            "/vault unenv <name> — إزالة ربط متغير البيئة\n"
++            "/vault remove <name> — حذف السر\n"
++            "/vault cancel — إلغاء جمع قيمة معلّقة\n"
++            "الأسماء عادية (مثل github_token, nvidia_key). القيم تُحفظ مشفّرة في $HERMES_HOME/vault."
++        )
++
++    def _vault_unknown(self, action: str) -> str:
++        return f"لا أعرف فعل '{action}'. الأفعال: set, list, env, unenv, remove, cancel."
++
++    def _vault_list(self) -> str:
++        try:
++            items = SecretsVault().names()
++        except VaultError as exc:
++            return f"لم أستطع قراءة الخزينة: {exc}"
++        if not items:
++            return "الخزينة فارغة. أضف سرًا بـ /vault set <name>."
++        lines = ["الأسرار المحفوظة (بدون قيم):"]
++        for item in items:
++            env = f" -> {item.get('env')}" if item.get("env") else ""
++            lines.append(f"- {item.get('name')}{env}")
++        lines.append("للحذف: /vault remove <name> — للربط بمتغير بيئة: /vault env <name> <ENV_VAR>")
++        return "\n".join(lines)
++
++    def _vault_remove(self, name: str) -> str:
++        try:
++            vault = SecretsVault()
++            removed = vault.remove(name)
++        except VaultError as exc:
++            return f"لم أستطع قراءة الخزينة: {exc}"
++        if removed is None:
++            return "لا يوجد سر بهذا الاسم."
++        env = removed.get("env")
++        if env:
++            os.environ.pop(str(env), None)
++        return f"تم حذف السر '{name}' من الخزينة."
++
++    def _vault_env(self, name: str, env_name: str) -> str:
++        import re
++
++        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", env_name):
++            return "اسم متغير البيئة غير صالح (مثال: GITHUB_TOKEN)."
++        try:
++            vault = SecretsVault()
++            value = vault.get(name)
++            if value is None:
++                return "لا يوجد سر بهذا الاسم."
++            vault.set(name, value, env_name)
++        except VaultError as exc:
++            return f"لم أستطع ربط السر: {exc}"
++        os.environ[env_name] = value
++        return f"تم ربط '{name}' بمتغير البيئة {env_name} في عملية البوت الحالية (لم تُطبع القيمة)."
++
++    def _vault_unenv(self, name: str) -> str:
++        try:
++            vault = SecretsVault()
++            meta = vault.meta(name)
++            if meta is None:
++                return "لا يوجد سر بهذا الاسم."
++            env = meta.get("env")
++            if not env:
++                return "هذا السر غير مربوط بمتغير بيئة."
++            os.environ.pop(str(env), None)
++            value = vault.get(name) or ""
++            vault.set(name, value, None)
++        except VaultError as exc:
++            return f"لم أستطع فك الربط: {exc}"
++        return f"تم فك ربط متغير البيئة الخاص بـ '{name}' (بقي السر في الخزينة)."
+\ No newline at end of file
 diff --git a/hermes_cli/commands.py b/hermes_cli/commands.py
-index 6f2b7059..540164a4 100644
+index 6f2b7059..1091fd74 100644
 --- a/hermes_cli/commands.py
 +++ b/hermes_cli/commands.py
-@@ -310,6 +310,9 @@ COMMAND_REGISTRY: list[CommandDef] = [
+@@ -310,6 +310,12 @@ COMMAND_REGISTRY: list[CommandDef] = [
                 args_hint="[reset [--force]]"),
      CommandDef("login", "Sign in with a Nous account (keeps your connectors)", "Info",
                 busy_policy="dispatch", desktop="settings"),
 +    CommandDef("key", "Add or manage an API key from chat (/key <provider> [key])", "Info",
 +               gateway_only=True, args_hint="[<provider> [<key>]]", busy_policy="dispatch",
 +               desktop="messaging"),
++    CommandDef("vault", "Store or manage arbitrary secrets from chat (/vault set <name> [value])", "Info",
++               gateway_only=True, args_hint="[set|list|remove|env|unenv] <name> [value]",
++               busy_policy="dispatch", desktop="messaging"),
      CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
                 args_hint="[topup|upgrade]", subcommands=("topup", "upgrade")),
      CommandDef("insights", "Show usage insights and analytics", "Info",

@@ -1,5 +1,5 @@
 diff --git a/gateway/slash_commands_model.py b/gateway/slash_commands_model.py
-index 99f75a4e..0489d78a 100644
+index 99f75a4e..3c65ed31 100644
 --- a/gateway/slash_commands_model.py
 +++ b/gateway/slash_commands_model.py
 @@ -127,7 +127,7 @@ class _ModelSwitchContext:
@@ -11,26 +11,36 @@ index 99f75a4e..0489d78a 100644
  
  
  def _model_provider_listing_lines(providers) -> list[str]:
-@@ -560,7 +560,12 @@ class GatewayModelCommandsMixin:
+@@ -559,8 +559,21 @@ class GatewayModelCommandsMixin:
+         lines = [t("gateway.model.current_label", model=ctx.current_model or t("gateway.shared.unknown_value"),
                     provider=get_label(display_provider)), ""]
          try:  # off-loop: listing still reads config/disk cache synchronously (#41289)
-             providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
+-            providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
 -            lines.extend(_model_provider_listing_lines(providers))
-+            from hermes_cli.free_models import filter_provider_rows
-+            providers = filter_provider_rows(providers)
-+            if not providers:
-+                lines.append("No free models are currently available.")
++            from hermes_cli.free_models import format_provider_groups, provider_groups
++            groups = await asyncio.to_thread(provider_groups)
++            if groups:
++                lines.append("Free models by provider (live catalog, refreshed daily):")
++                lines.extend(format_provider_groups(groups, display_provider))
++                lines.append("")
++                lines.append("The picker shows only usable entries. Add a provider key with /key <provider> or store any secret with /vault.")
 +            else:
-+                lines.extend(_model_provider_listing_lines(providers))
++                providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
++                from hermes_cli.free_models import filter_provider_rows
++                providers = filter_provider_rows(providers)
++                if not providers:
++                    lines.append("No free models are currently available.")
++                else:
++                    lines.extend(_model_provider_listing_lines(providers))
          except Exception:
              pass
          lines.append(t("gateway.model.usage_switch_model"))
 diff --git a/hermes_cli/free_models.py b/hermes_cli/free_models.py
 new file mode 100644
-index 00000000..f40d53cb
+index 00000000..27697e77
 --- /dev/null
 +++ b/hermes_cli/free_models.py
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,132 @@
 +"""Free-model catalog helpers for /model.
 +
 +The catalog is regenerated daily by scripts/free_models.py.  /model must never
@@ -96,7 +106,73 @@ index 00000000..f40d53cb
 +        cloned["total_models"] = len(models)
 +        out.append(cloned)
 +    return out
-\ No newline at end of file
++
++PROVIDER_LABELS = {
++    "kilocode": "Kilo",
++    "openrouter": "OpenRouter",
++    "nvidia": "NVIDIA",
++    "opencode": "OpenCode Zen",
++    "groq": "Groq",
++    "nous": "Nous",
++}
++
++
++def provider_groups() -> list[dict[str, Any]]:
++    """Group free catalog entries by provider, keeping locked entries visible.
++
++    ``/model`` should show the provider split (Kilo, OpenRouter, NVIDIA, ...),
++    not one flat provider.  ``usable`` is the subset that currently has a working
++    key/credential; locked entries are still listed so the user knows what to add.
++    """
++    catalog = load_catalog()
++    if not catalog:
++        return []
++    groups: dict[str, dict[str, Any]] = {}
++    for item in catalog.get("models") or []:
++        if not item.get("free"):
++            continue
++        provider = str(item.get("provider") or "").strip()
++        model = str(item.get("model") or "").strip()
++        if not provider or not model:
++            continue
++        group = groups.setdefault(provider, {
++            "provider": provider,
++            "label": PROVIDER_LABELS.get(provider, provider),
++            "models": [],
++            "usable": [],
++        })
++        if model not in group["models"]:
++            group["models"].append(model)
++        if item.get("usable") and model not in group["usable"]:
++            group["usable"].append(model)
++    return list(groups.values())
++
++
++def format_provider_groups(
++    groups: list[dict[str, Any]], current_provider: str = "", *, max_models: int = 30
++) -> list[str]:
++    """Render provider groups for the text ``/model`` reply."""
++    current = str(current_provider or "").strip()
++    if current.startswith("free-"):
++        current = current[5:]
++    lines: list[str] = []
++    for group in groups:
++        provider = str(group.get("provider") or "")
++        label = str(group.get("label") or provider)
++        is_current = provider == current
++        tag = " (current)" if is_current else ""
++        usable = len(group.get("usable") or [])
++        total = len(group.get("models") or [])
++        status = f"{usable}/{total} usable" + ("" if usable else " — key needed")
++        lines.append(f"**{label}** `--provider {provider}`{tag}: {status}")
++        models = list(group.get("models") or [])
++        shown = models[:max_models]
++        if shown:
++            lines.append("  " + ", ".join(f"`{model}`" for model in shown))
++        if len(models) > len(shown):
++            lines.append(f"  ... {len(models) - len(shown)} more")
++        lines.append("")
++    return lines
 diff --git a/hermes_cli/model_switch_providers.py b/hermes_cli/model_switch_providers.py
 index 4f150121..9a9f040f 100644
 --- a/hermes_cli/model_switch_providers.py
