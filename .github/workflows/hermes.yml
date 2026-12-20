@@ -92,10 +92,11 @@ jobs:
           path: |
             ${{ github.workspace }}/.hermes/hermes-agent
             ${{ github.workspace }}/.hermes/tools
+            ${{ github.workspace }}/.hermes/installs
             ~/.local/bin/hermes
           # Bump the suffix when the cached layout changes; a restored old layout may
           # omit the isolated Python runtime and break the hermes launcher.
-          key: hermes-${{ runner.os }}-${{ env.HERMES_COMMIT }}-v2
+          key: hermes-${{ runner.os }}-${{ env.HERMES_COMMIT }}-v3
 
       - name: Install Hermes
         run: |
