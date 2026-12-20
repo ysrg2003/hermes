@@ -38,7 +38,7 @@ GitHub Actions (ubuntu-latest, every 10 minutes)
 
 ## Database
 
-The durable database is the private companion repository `ysrg2003/hermes-state`, not Supabase. Every run checks out that repo, restores `config.yaml`, `state.db`, `sessions/`, `skills/`, `memory/`, `auth.json`, and any `handoffs/`/`outputs/` state, then saves it back. During a gateway block the same snapshot is pushed every 5 minutes. Keep `hermes-state` private: it contains chat history, sessions, and logs.
+The durable database is the private companion repository `ysrg2003/hermes-state`, not Supabase. Every run checks out that repo, restores `config.yaml`, `state.db`, `sessions/`, `skills/`, `memory/`, `auth.json`, the persistent Chromium `browser-profile`, and any `handoffs/`/`outputs/` state, then saves it back. During a gateway block the non-browser state is pushed every 5 minutes; the final snapshot after the gateway stops also includes `browser-profile`, so cookies/logins and browser session survive between blocks. Keep `hermes-state` private: it contains chat history, sessions, logs, and browser cookies.
 
 The public repo contains no secrets. Secrets are GitHub Actions secrets:
 
@@ -50,7 +50,7 @@ The public repo contains no secrets. Secrets are GitHub Actions secrets:
 
 A repository variable `ALLOWED_CHAT_ID` can also be set. If it is empty, the runner reads `config/allowed_chat_id` (put your numeric Telegram chat ID there). Messages from any other chat are ignored.
 
-The runner gives Hermes a scrubbed environment. Hermes does not receive the Telegram token or the state-repo token. Hermes still receives the Nous API key because it needs it, so treat the bot as trusted-only: do not forward untrusted content that tries to make the agent exfiltrate its own API key.
+The workflow enables the same 17 built-in toolsets available locally and fails the run if any required one is missing. The runner gives Hermes a scrubbed environment. Hermes does not receive the Telegram token or the state-repo token. Hermes still receives the Nous API key because it needs it, so treat the bot as trusted-only: do not forward untrusted content that tries to make the agent exfiltrate its own API key.
 
 ## One-time setup
 
