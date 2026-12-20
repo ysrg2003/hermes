@@ -128,35 +128,21 @@ jobs:
         run: |
           set -euo pipefail
           PATCH="$GITHUB_WORKSPACE/patches/free-models.patch"
+          API_PATCH="$GITHUB_WORKSPACE/patches/api-keys.patch"
           INSTALL_DIR="$GITHUB_WORKSPACE/.hermes/hermes-agent"
           SOURCE_DIR="$INSTALL_DIR"
           # Reapply from the clean install every run: the install cache can restore a
           # previous patched tree, and an "already applied" check would skip new patches.
           git -C "$SOURCE_DIR" checkout -- .
-          git -C "$SOURCE_DIR" clean -fd -- gateway/slash_commands_keys.py
-          if git -C "$SOURCE_DIR" apply --check "$PATCH" 2>/dev/null; then
-            git -C "$SOURCE_DIR" apply "$PATCH"
-          elif grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py" 2>/dev/null; then
-            echo "patch already applied"
-          else
-            echo "could not apply free-model patch" >&2
-            exit 1
-          fi
+          rm -f "$SOURCE_DIR/gateway/slash_commands_keys.py"
+          git -C "$SOURCE_DIR" apply "$PATCH"
+          git -C "$SOURCE_DIR" apply "$API_PATCH"
           cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
           export VERIFY_FREE_UNIT=1
           hermes --run-module verify_free_catalog
           grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/gateway/slash_commands_model.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/hermes_cli/model_switch_providers.py"
-          API_PATCH="$GITHUB_WORKSPACE/patches/api-keys.patch"
-          if git -C "$SOURCE_DIR" apply --check "$API_PATCH" 2>/dev/null; then
-            git -C "$SOURCE_DIR" apply "$API_PATCH"
-          elif grep -q '_handle_key_command' "$SOURCE_DIR/gateway/slash_commands_keys.py" 2>/dev/null; then
-            echo "api key patch already applied"
-          else
-            echo "could not apply API key patch" >&2
-            exit 1
-          fi
           cp "$GITHUB_WORKSPACE/scripts/verify_api_keys.py" "$INSTALL_DIR/verify_api_keys.py"
           hermes --run-module verify_api_keys
 
