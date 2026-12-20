@@ -46,16 +46,22 @@ def main() -> int:
         print("free /model filter OK (fixture)")
         return 0
 
+    from hermes_cli.config import load_config
     from hermes_cli.model_switch_providers import list_picker_providers
 
+    cfg = load_config()
+    custom = cfg.get("custom_providers") or []
+    excluded = (cfg.get("model_catalog") or {}).get("excluded_providers") or []
     catalog_path = Path(os.environ["HERMES_HOME"]) / "free-models.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     usable = {str(m["model"]) for m in catalog["models"] if m.get("usable")}
     print("usable free models:", len(usable))
-    print(sorted(usable))
+    print("custom providers:", [(p.get("name"), len(p.get("models") or {})) for p in custom if isinstance(p, dict)])
     rows = list_picker_providers(
         current_provider="free-kilocode",
         current_model="upstage/solar-mini-4-5-free",
+        custom_providers=custom,
+        excluded_providers=excluded,
     )
     print("rows:", [(r.get("slug"), len(r.get("models") or [])) for r in rows])
     assert rows, "no free provider rows"
