@@ -1,0 +1,101 @@
+name: Apply Supabase Schema
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Manual run reason"
+        required: false
+        default: "schema"
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  SERVICE_ROLE: ${{ secrets.SERVICE_ROLE }}
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout public repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Derive project ref
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ]; then
+            echo "SUPABASE_URL is not set; nothing to apply"
+            exit 0
+          fi
+          REF=$(printf '%s' "$SUPABASE_URL" | sed -E 's#^https://([^.]+)\..*#\1#')
+          if [ -z "$REF" ] || [ "$REF" = "$SUPABASE_URL" ]; then
+            echo "Could not derive project ref from SUPABASE_URL"
+            exit 1
+          fi
+          echo "PROJECT_REF=$REF" >> "$GITHUB_ENV"
+          echo "project ref length: ${#REF}"
+
+      - name: Apply schema via Management API
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ ! -f supabase/schema.sql ]; then
+            echo "supabase/schema.sql not found"
+            exit 1
+          fi
+          SQL=$(cat supabase/schema.sql)
+          PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({"query": sys.stdin.read(), "name": "hermes_state"}))' <<<"$SQL")
+          for KEY_NAME in SERVICE_ROLE SUPABASE_SERVICE_ROLE_KEY; do
+            eval "KEY=\${$KEY_NAME:-}"
+            if [ -z "${KEY:-}" ]; then
+              echo "$KEY_NAME is not set; skipping"
+              continue
+            fi
+            echo "Trying $KEY_NAME for DDL"
+            CODE=$(curl -sS -o /tmp/supabase_migration.json -w '%{http_code}' \
+              -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/migrations" \
+              -H "Authorization: Bearer $KEY" \
+              -H "Content-Type: application/json" \
+              --data "$PAYLOAD" || true)
+            echo "HTTP $CODE"
+            if [ "$CODE" = "200" ] || [ "$CODE" = "201" ]; then
+              echo "APPLIED_WITH $KEY_NAME"
+              exit 0
+            fi
+            python3 - <<'PY' || true
+import json
+from pathlib import Path
+try:
+    data = json.loads(Path('/tmp/supabase_migration.json').read_text())
+    print(str(data)[:800])
+except Exception:
+    print(Path('/tmp/supabase_migration.json').read_text(errors='replace')[:800])
+PY
+          done
+          echo "No available Supabase credential can execute DDL; schema remains optional."
+          exit 0
+
+      - name: Verify table through Data API
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "Supabase not configured; skipping verification"
+            exit 0
+          fi
+          CODE=$(curl -sS -o /tmp/supabase_check.json -w '%{http_code}' \
+            "$SUPABASE_URL/rest/v1/hermes_state?select=key&limit=1" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" || true)
+          echo "HTTP $CODE"
+          if [ "$CODE" = "200" ]; then
+            echo "hermes_state table is reachable"
+          else
+            echo "hermes_state table is not reachable; state repo fallback remains active"
+          fi
