@@ -36,6 +36,10 @@ GitHub Actions (ubuntu-latest, every 10 minutes)
         |-- save ~/.hermes state back to the private repo
 ```
 
+## Database
+
+The durable database is the private companion repository `ysrg2003/hermes-state`, not Supabase. Every run checks out that repo, restores `config.yaml`, `state.db`, `sessions/`, `skills/`, `memory/`, `auth.json`, and any `handoffs/`/`outputs/` state, then saves it back. During a gateway block the same snapshot is pushed every 5 minutes. Keep `hermes-state` private: it contains chat history, sessions, and logs.
+
 The public repo contains no secrets. Secrets are GitHub Actions secrets:
 
 | Secret | Purpose |
