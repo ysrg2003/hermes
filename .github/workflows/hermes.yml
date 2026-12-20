@@ -139,12 +139,18 @@ jobs:
             exit 1
           fi
           HERMES_PY=""
-          for candidate in "$INSTALL_DIR/venv/bin/python" "$INSTALL_DIR/.venv/bin/python" "$HOME/.local/share/hermes/venv/bin/python3"; do
+          for candidate in             "$INSTALL_DIR/venv/bin/python" "$INSTALL_DIR/venv/bin/python3" "$INSTALL_DIR/venv/bin/python3.*"             "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/.venv/bin/python3"             "$INSTALL_DIR/bin/python3" "$INSTALL_DIR/.hermes/bin/python3"             "$HOME/.local/share/hermes/venv/bin/python3"; do
             if [ -x "$candidate" ] && "$candidate" -c 'import hermes_cli' 2>/dev/null; then
               HERMES_PY="$candidate"
               break
             fi
           done
+          if [ -z "$HERMES_PY" ]; then
+            HERMES_PY="$(find "$INSTALL_DIR" -maxdepth 5 -type f \( -name 'python3' -o -name 'python3.*' -o -name 'python' \) -perm -u+x 2>/dev/null | head -1 || true)"
+            if [ -n "$HERMES_PY" ] && ! "$HERMES_PY" -c 'import hermes_cli' 2>/dev/null; then
+              HERMES_PY=""
+            fi
+          fi
           if [ -z "$HERMES_PY" ]; then
             echo "could not find the Hermes virtualenv" >&2
             exit 1
