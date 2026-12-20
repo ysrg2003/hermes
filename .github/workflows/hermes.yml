@@ -16,9 +16,9 @@ on:
         required: false
         default: "false"
       pin_model:
-        description: "Pinned model id (leave default for exact model)"
+        description: "Pinned model id (leave empty to use the live free catalog)"
         required: false
-        default: "upstage/solar-mini-4-5:free"
+        default: ""
       state_save_seconds:
         description: "Seconds between periodic state saves"
         required: false
@@ -41,7 +41,7 @@ env:
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/state
   PROVIDER: nous
-  PIN_MODEL: ${{ inputs.pin_model || 'upstage/solar-mini-4-5:free' }}
+  PIN_MODEL: ${{ inputs.pin_model }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
   STATE_SAVE_SECONDS: ${{ inputs.state_save_seconds || '300' }}
   # Solar Mini 4.5 free window is 524288 tokens (Nous catalog).
@@ -124,6 +124,28 @@ jobs:
           done
           echo "all required tools enabled"
 
+      - name: Apply free-model /model patch
+        run: |
+          set -euo pipefail
+          PATCH="$GITHUB_WORKSPACE/patches/free-models.patch"
+          SOURCE_DIR="$GITHUB_WORKSPACE/.hermes/hermes-agent"
+          if git -C "$SOURCE_DIR" apply --check "$PATCH" 2>/dev/null; then
+            git -C "$SOURCE_DIR" apply "$PATCH"
+          elif grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py" 2>/dev/null; then
+            echo "patch already applied"
+          else
+            echo "could not apply free-model patch" >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import gateway
+          import hermes_cli
+          import hermes_cli.free_models
+          print("hermes_cli:", hermes_cli.__file__)
+          print("gateway:", gateway.__file__)
+          print("free-model patch loaded")
+          PY
+
       - name: Configure native context policy
         run: |
           set -euo pipefail
@@ -168,18 +190,54 @@ jobs:
           hermes config set browser.user_data_dir "$HERMES_HOME/browser-profile"
           hermes config get browser.user_data_dir
 
+      - name: Configure free catalog
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet ruamel.yaml
+          cp free-models.json "$HERMES_HOME/free-models.json"
+          python3 scripts/configure_free_catalog.py             --catalog "$GITHUB_WORKSPACE/free-models.json"             --config "$HERMES_HOME/config.yaml"
+
+      - name: Verify free /model catalog
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          from hermes_cli.free_models import free_model_ids
+          from hermes_cli.model_switch_providers import list_picker_providers
+
+          catalog = json.load(open(os.path.join(os.environ["HERMES_HOME"], "free-models.json"), encoding="utf-8"))
+          usable = {m["model"] for m in catalog["models"] if m.get("usable")}
+          print("usable free models:", len(usable))
+          print(sorted(usable))
+          rows = list_picker_providers(
+              current_provider="free-kilocode",
+              current_model="upstage/solar-mini-4-5-free",
+          )
+          print("rows:", [(r.get("slug"), len(r.get("models") or [])) for r in rows])
+          assert rows, "no free provider rows"
+          for row in rows:
+              bad = [m for m in (row.get("models") or []) if m not in usable]
+              assert not bad, f"non-free model leaked: {bad}"
+          print("free /model filter ok")
+
       - name: Pick free model
         id: model
         run: |
           set -euo pipefail
           if [ -n "${PIN_MODEL:-}" ]; then
             MODEL="$PIN_MODEL"
+            PROVIDER="$PROVIDER"
           else
-            MODEL=$(python3 scripts/free_model.py)
+            SELECTOR=$(python3 scripts/free_model.py)
+            PROVIDER=$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provider"])')
+            MODEL=$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["model"])')
           fi
+          echo "provider=$PROVIDER" >> "$GITHUB_OUTPUT"
           echo "model=$MODEL" >> "$GITHUB_OUTPUT"
           hermes config set model.provider "$PROVIDER"
           hermes config set model.default "$MODEL"
+          echo "using $PROVIDER/$MODEL"
 
       - name: Configure Telegram
         env:

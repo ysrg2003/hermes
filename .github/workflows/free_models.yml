@@ -1,0 +1,87 @@
+name: Free Model Catalog
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: free-model-catalog
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout public repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Refresh free catalog
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/free_models.py --output free-models.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          catalog = json.load(open("free-models.json", encoding="utf-8"))
+          counts = catalog["counts"]
+          lines = [
+              "## Free model catalog",
+              "",
+              f"Generated: {catalog['generated_at']}",
+              "",
+              f"- Free models: {counts['free']}",
+              f"- Verified/usable now: {counts['usable']}",
+              "",
+              "| Provider | Free | Usable |",
+              "| --- | ---: | ---: |",
+          ]
+          by_provider = {}
+          for model in catalog["models"]:
+              row = by_provider.setdefault(model["provider"], {"free": 0, "usable": 0})
+              row["free"] += 1
+              if model.get("usable"):
+                  row["usable"] += 1
+          for provider in sorted(by_provider):
+              lines.append(f"| {provider} | {by_provider[provider]['free']} | {by_provider[provider]['usable']} |")
+          lines.extend(["", "### Usable now", ""])
+          usable = [m for m in catalog["models"] if m.get("usable")]
+          if usable:
+              for model in usable:
+                  lines.append(f"- `{model['provider']}/{model['model']}` — {model.get('verification', '')[:160]}")
+          else:
+              lines.append("- none")
+          lines.extend(["", "### Not usable without a key", ""])
+          unavailable = [m for m in catalog["models"] if m.get("free") and not m.get("usable")]
+          for model in unavailable[:40]:
+              lines.append(f"- `{model['provider']}/{model['model']}` — {model.get('verification', '')[:160]}")
+          if len(unavailable) > 40:
+              lines.append(f"- … and {len(unavailable) - 40} more")
+          Path("free-model-catalog.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
+      - name: Publish catalog
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- free-models.json free-model-catalog.md; then
+            echo "catalog unchanged"
+            exit 0
+          fi
+          git config user.name "hermes-bot"
+          git config user.email "hermes-bot@users.noreply.github.com"
+          git add free-models.json free-model-catalog.md
+          git commit -m "chore: refresh free model catalog"
+          git push

@@ -52,6 +52,14 @@ A repository variable `ALLOWED_CHAT_ID` can also be set. If it is empty, the run
 
 The workflow enables the same 17 built-in toolsets available locally and fails the run if any required one is missing. The runner gives Hermes a scrubbed environment. Hermes does not receive the Telegram token or the state-repo token. Hermes still receives the Nous API key because it needs it, so treat the bot as trusted-only: do not forward untrusted content that tries to make the agent exfiltrate its own API key.
 
+## Free models
+
+A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) re-fetches the live lists from Kilo, OpenRouter, OpenCode, NVIDIA NIM, Groq, and the Hermes/Nous catalog. It keeps only free chat models, verifies what it can (Kilo works without a key; the others are verified when their GitHub secret is present), and writes `free-models.json`. This is a live catalog, not a hardcoded list.
+
+`/model` filters every provider row through that catalog and shows only free models marked usable. The bot configures custom `free-*` providers for the verified providers and hides the paid built-in rows (Nous stays, filtered to its free model). Models that need an API key are listed in the catalog but stay hidden until the key is added and verification passes.
+
+To unlock more, add these GitHub Actions secrets and re-run the workflow: `OPENROUTER_API_KEY`, `OPENCODE_ZEN_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`. Groq's published catalog currently has no $0 chat model, so it contributes none.
+
 ## One-time setup
 
 1. Create the public repository `ysrg2003/hermes` from this directory.

@@ -1,0 +1,115 @@
+diff --git a/gateway/slash_commands_model.py b/gateway/slash_commands_model.py
+index 99f75a4e..0489d78a 100644
+--- a/gateway/slash_commands_model.py
++++ b/gateway/slash_commands_model.py
+@@ -127,7 +127,7 @@ class _ModelSwitchContext:
+ 
+ 
+ 
+-_TEXT_LISTING_MODELS = 5
++_TEXT_LISTING_MODELS = 100
+ 
+ 
+ def _model_provider_listing_lines(providers) -> list[str]:
+@@ -560,7 +560,12 @@ class GatewayModelCommandsMixin:
+                    provider=get_label(display_provider)), ""]
+         try:  # off-loop: listing still reads config/disk cache synchronously (#41289)
+             providers = await asyncio.to_thread(list_authenticated_providers, max_models=_TEXT_LISTING_MODELS, **listing_kwargs)
+-            lines.extend(_model_provider_listing_lines(providers))
++            from hermes_cli.free_models import filter_provider_rows
++            providers = filter_provider_rows(providers)
++            if not providers:
++                lines.append("No free models are currently available.")
++            else:
++                lines.extend(_model_provider_listing_lines(providers))
+         except Exception:
+             pass
+         lines.append(t("gateway.model.usage_switch_model"))
+diff --git a/hermes_cli/free_models.py b/hermes_cli/free_models.py
+new file mode 100644
+index 00000000..f40d53cb
+--- /dev/null
++++ b/hermes_cli/free_models.py
+@@ -0,0 +1,65 @@
++"""Free-model catalog helpers for /model.
++
++The catalog is regenerated daily by scripts/free_models.py.  /model must never
++show a paid or unverified model: filter every provider row down to the free,
++usable entries in the catalog before rendering or picking.
++"""
++from __future__ import annotations
++
++import os
++from pathlib import Path
++from typing import Any
++
++
++def catalog_path() -> Path:
++    explicit = os.environ.get("HERMES_FREE_MODELS_FILE")
++    if explicit:
++        return Path(explicit).expanduser()
++    home = os.environ.get("HERMES_HOME")
++    base = Path(home).expanduser() if home else Path.home() / ".hermes"
++    return base / "free-models.json"
++
++
++def load_catalog() -> dict[str, Any] | None:
++    path = catalog_path()
++    try:
++        import json
++
++        data = json.loads(path.read_text(encoding="utf-8"))
++        return data if isinstance(data, dict) else None
++    except Exception:
++        return None
++
++
++def free_model_ids(*, usable_only: bool = True) -> set[str]:
++    catalog = load_catalog()
++    if not catalog:
++        return set()
++    ids: set[str] = set()
++    for item in catalog.get("models") or []:
++        if not item.get("free"):
++            continue
++        if usable_only and not item.get("usable"):
++            continue
++        model = str(item.get("model") or "").strip()
++        if model:
++            ids.add(model)
++    return ids
++
++
++def filter_provider_rows(rows: list[dict[str, Any]], *, usable_only: bool = True) -> list[dict[str, Any]]:
++    """Keep only free models (and rows that still have at least one)."""
++    allowed = free_model_ids(usable_only=usable_only)
++    if not allowed:
++        # No verified catalog: show nothing rather than silently exposing paid models.
++        return []
++    out: list[dict[str, Any]] = []
++    for row in rows:
++        models = [str(model) for model in (row.get("models") or []) if str(model) in allowed]
++        if not models:
++            continue
++        cloned = dict(row)
++        cloned["models"] = models
++        cloned["total_models"] = len(models)
++        out.append(cloned)
++    return out
+\ No newline at end of file
+diff --git a/hermes_cli/model_switch_providers.py b/hermes_cli/model_switch_providers.py
+index 4f150121..9a9f040f 100644
+--- a/hermes_cli/model_switch_providers.py
++++ b/hermes_cli/model_switch_providers.py
+@@ -1557,6 +1557,11 @@ def list_picker_providers(
+         probe_current_custom_provider=probe_current_custom_provider)
+     providers = _with_local_runtime_row(providers, current_provider, current_base_url, current_model,
+                                         max_models=max_models, excluded_providers=excluded_providers)
++    try:
++        from hermes_cli.free_models import filter_provider_rows
++        providers = filter_provider_rows(providers)
++    except Exception:
++        pass
+     if include_moa:
+         providers = _prepend_moa_picker_provider(providers, current_provider=current_provider)
+ 

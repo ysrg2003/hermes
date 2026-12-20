@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Apply the verified free catalog to Hermes config as custom providers.
+
+Only models the catalog marks usable (verified, or free with no key needed)
+become selectable. Paid/unverified models stay in the catalog for the daily
+refresh but are not added to /model.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+ENDPOINTS = {
+    "kilocode": {
+        "name": "free-kilocode",
+        "base_url": "https://api.kilo.ai/api/gateway",
+        "api_key_env": None,
+    },
+    "openrouter": {
+        "name": "free-openrouter",
+        "base_url": "https://openrouter.ai/api/v1",
+        "api_key_env": "OPENROUTER_API_KEY",
+    },
+    "opencode": {
+        "name": "free-opencode",
+        "base_url": "https://opencode.ai/zen/v1",
+        "api_key_env": "OPENCODE_ZEN_API_KEY",
+    },
+    "nvidia": {
+        "name": "free-nvidia",
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "api_key_env": "NVIDIA_API_KEY",
+    },
+    "groq": {
+        "name": "free-groq",
+        "base_url": "https://api.groq.com/openai/v1",
+        "api_key_env": "GROQ_API_KEY",
+    },
+}
+
+
+def load_catalog(path: Path) -> dict[str, Any]:
+    import json
+
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--catalog", default="free-models.json")
+    parser.add_argument("--config", default=None)
+    args = parser.parse_args()
+
+    catalog_path = Path(args.catalog).expanduser()
+    config_path = Path(args.config).expanduser() if args.config else Path(os.environ.get("HERMES_HOME", "~/.hermes")) / "config.yaml"
+    if not catalog_path.exists():
+        print(f"catalog not found: {catalog_path}", file=sys.stderr)
+        return 1
+    if not config_path.exists():
+        print(f"config not found: {config_path}", file=sys.stderr)
+        return 1
+
+    try:
+        from ruamel.yaml import YAML
+    except Exception:
+        print("ruamel.yaml is required (pip install ruamel.yaml)", file=sys.stderr)
+        return 1
+
+    catalog = load_catalog(catalog_path)
+    models_by_provider: dict[str, list[str]] = {}
+    for item in catalog.get("models") or []:
+        if not item.get("usable") or not item.get("free"):
+            continue
+        provider = str(item.get("provider") or "")
+        model = str(item.get("model") or "").strip()
+        if provider and model:
+            models_by_provider.setdefault(provider, [])
+            if model not in models_by_provider[provider]:
+                models_by_provider[provider].append(model)
+
+    yaml = YAML(typ="rt")
+    yaml.preserve_quotes = True
+    config = yaml.load(config_path.read_text(encoding="utf-8")) or {}
+
+    existing = config.get("custom_providers")
+    custom = list(existing) if isinstance(existing, list) else []
+    custom = [entry for entry in custom if not (isinstance(entry, dict) and str(entry.get("name", "")).startswith("free-"))]
+
+    added: list[str] = []
+    for provider, spec in ENDPOINTS.items():
+        model_ids = models_by_provider.get(provider) or []
+        if not model_ids:
+            continue
+        entry: dict[str, Any] = {
+            "name": spec["name"],
+            "base_url": spec["base_url"],
+            "discover_models": False,
+            "models": {model: {} for model in model_ids},
+        }
+        if spec["api_key_env"]:
+            entry["api_key_env"] = spec["api_key_env"]
+        custom.append(entry)
+        added.append(f"{spec['name']} ({len(model_ids)})")
+
+    config["custom_providers"] = custom
+
+    # Hide built-in providers from /model so only the free catalog rows remain.
+    # Nous stays: its free model is filtered from the built-in row.
+    try:
+        from hermes_cli.auth import PROVIDER_REGISTRY
+
+        excluded = [slug for slug in PROVIDER_REGISTRY if str(slug).lower() != "nous"]
+    except Exception:
+        excluded = [
+            "openai", "anthropic", "azure", "bedrock", "vertex", "google", "gemini",
+            "openrouter", "nvidia", "kilocode", "groq", "opencode-zen", "opencode-go",
+            "xai", "deepseek", "zai", "minimax", "kimi-coding", "qwen", "ollama",
+            "lmstudio", "novita", "fireworks", "together", "perplexity", "cowrite",
+        ]
+    model_catalog = config.get("model_catalog")
+    if not isinstance(model_catalog, dict):
+        model_catalog = {}
+        config["model_catalog"] = model_catalog
+    model_catalog["excluded_providers"] = excluded
+
+    with config_path.open("w", encoding="utf-8") as handle:
+        yaml.dump(config, handle)
+    print(f"catalog: {catalog_path}")
+    print(f"usable models: {sum(len(v) for v in models_by_provider.values())}")
+    print(f"custom providers added: {', '.join(added) if added else 'none'}")
+    print(f"excluded built-in providers: {len(excluded)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
