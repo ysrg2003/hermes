@@ -1,13 +1,13 @@
 ## Free model catalog
 
-Generated: 2026-12-20T02:49:04.662104+00:00
+Generated: 2026-12-21T10:19:56.920759+00:00
 
-- Free models: 55
+- Free models: 54
 - Verified/usable now: 11
 
 | Provider | Free | Usable |
 | --- | ---: | ---: |
-| kilocode | 17 | 10 |
+| kilocode | 16 | 10 |
 | nous | 1 | 1 |
 | nvidia | 12 | 0 |
 | opencode | 10 | 0 |
@@ -35,7 +35,6 @@ Generated: 2026-12-20T02:49:04.662104+00:00
 - `kilocode/scaledown/toolcall` — HTTP 401
 - `kilocode/scaledown/toolcall-fast:free` — HTTP 400
 - `kilocode/scaledown/toolcall:free` — HTTP 400
-- `kilocode/subquadratic/subq-savant-1.4` — HTTP 401
 - `openrouter/google/gemma-4-26b-a4b-it:free` — OPENROUTER_API_KEY not set
 - `openrouter/google/gemma-4-31b-it:free` — OPENROUTER_API_KEY not set
 - `openrouter/liquid/lfm-3-1.7b:free` — OPENROUTER_API_KEY not set
@@ -69,4 +68,5 @@ Generated: 2026-12-20T02:49:04.662104+00:00
 - `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` — NVIDIA_API_KEY not set
 - `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` — NVIDIA_API_KEY not set
 - `nvidia/poolside/laguna-xs-2.1` — NVIDIA_API_KEY not set
-- … and 4 more
+- `nvidia/stepfun-ai/step-5-preview` — NVIDIA_API_KEY not set
+- … and 3 more

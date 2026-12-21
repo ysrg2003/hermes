@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T02:49:04.662104+00:00",
+  "generated_at": "2026-12-21T10:19:56.920759+00:00",
   "sources": {
     "kilo": "https://ai-gateway.kilo.ai/api/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
@@ -10,11 +10,11 @@
   },
   "errors": {},
   "counts": {
-    "total": 55,
+    "total": 54,
     "usable": 11,
-    "free": 55,
+    "free": 54,
     "by_provider": {
-      "kilocode": 17,
+      "kilocode": 16,
       "nous": 1,
       "nvidia": 12,
       "opencode": 10,
@@ -44,7 +44,7 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -62,7 +62,7 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -80,7 +80,7 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -98,7 +98,7 @@
       "verified": false,
       "verification": "HTTP 400",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -116,7 +116,7 @@
       "verified": true,
       "verification": "chat ok: ",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -134,7 +134,7 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -152,7 +152,7 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -170,7 +170,7 @@
       "verified": false,
       "verification": "HTTP 429",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -188,7 +188,7 @@
       "verified": false,
       "verification": "HTTP 401",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -206,7 +206,7 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -224,7 +224,7 @@
       "verified": false,
       "verification": "HTTP 401",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -242,7 +242,7 @@
       "verified": false,
       "verification": "HTTP 400",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -260,7 +260,7 @@
       "verified": false,
       "verification": "HTTP 400",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -278,25 +278,7 @@
       "verified": true,
       "verification": "chat ok: ",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
-    },
-    {
-      "provider": "kilocode",
-      "model": "subquadratic/subq-savant-1.4",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": false,
-      "verification": "HTTP 401",
-      "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -320,7 +302,7 @@
       "verified": true,
       "verification": "chat ok: OK",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "kilocode",
@@ -338,7 +320,7 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nous",
@@ -358,7 +340,7 @@
       "verified": true,
       "verification": "hermes free tier",
       "usable": true,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -376,7 +358,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -394,7 +376,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -412,7 +394,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -430,7 +412,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -448,7 +430,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -466,7 +448,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -484,7 +466,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -502,7 +484,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -520,7 +502,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -538,7 +520,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -556,7 +538,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -574,7 +556,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -592,7 +574,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -610,7 +592,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "openrouter",
@@ -628,7 +610,7 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -646,7 +628,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -664,7 +646,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -682,7 +664,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -700,7 +682,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -718,7 +700,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -736,7 +718,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -754,7 +736,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -772,7 +754,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -790,7 +772,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "opencode",
@@ -808,7 +790,7 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -827,7 +809,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -846,7 +828,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -865,7 +847,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -884,7 +866,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -903,7 +885,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -922,7 +904,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -941,7 +923,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -960,7 +942,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -979,7 +961,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -998,7 +980,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -1017,7 +999,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     },
     {
       "provider": "nvidia",
@@ -1036,7 +1018,7 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-20T02:49:04.662104+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00"
     }
   ]
 }
