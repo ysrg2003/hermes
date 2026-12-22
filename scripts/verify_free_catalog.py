@@ -31,7 +31,7 @@ def _fixture() -> Path:
                         "usable": True,
                         "verified": True,
                         "requires_key": False,
-                        "verification_method": "live chat request",
+                        "verification_method": "live chat response with nonempty assistant text",
                     },
                 ],
             }
@@ -72,7 +72,7 @@ def main() -> int:
         if m.get("free")
         and m.get("usable")
         and m.get("verified")
-        and m.get("verification_method") == "live chat request"
+        and m.get("verification_method") == "live chat response with nonempty assistant text"
         and (
             not m.get("requires_key")
             or os.environ.get(str(m.get("api_key_env") or ""))

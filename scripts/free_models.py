@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 KILO_URL = "https://ai-gateway.kilo.ai/api/v1/models"
-KILO_CHAT = "https://api.kilo.ai/api/gateway/chat/completions"
+KILO_CHAT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
 OPENROUTER_CHAT = "https://openrouter.ai/api/v1/chat/completions"
 OPENCODE_URL = "https://opencode.ai/zen/v1/models"
@@ -56,6 +56,7 @@ KILO_ALLOWED_FREE_MODELS = {
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3.5-super-vl:free",
 }
+LIVE_CHAT_VERIFICATION_METHOD = "live chat response with nonempty assistant text"
 
 PROVIDER_POLICIES = {
     "kilocode": {
@@ -192,7 +193,7 @@ def is_live_verified_free_model(item: dict[str, Any]) -> bool:
         item.get("free")
         and item.get("usable")
         and item.get("verified")
-        and item.get("verification_method") == "live chat request"
+        and item.get("verification_method") == LIVE_CHAT_VERIFICATION_METHOD
     )
 
 
@@ -217,7 +218,11 @@ def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str] | None
         choices = data.get("choices") or []
         if not choices:
             return False, "no choices"
-        return True, str(choices[0].get("message", {}).get("content", ""))[:80]
+        message = choices[0].get("message") or {}
+        content = message.get("content")
+        if not isinstance(content, str) or not content.strip():
+            return False, "empty response content"
+        return True, content[:80]
     except urllib.error.HTTPError as exc:
         detail = f"HTTP {exc.code}"
         retry_after = exc.headers.get("Retry-After") if exc.headers else None
@@ -729,7 +734,7 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         item["verification"] = detail[:400]
         item["verification_method"] = (
             "catalog listing only; live inference not tested"
-            if item["provider"] == "nous" else "live chat request"
+            if item["provider"] == "nous" else LIVE_CHAT_VERIFICATION_METHOD
         )
         item["usable"] = bool(
             ok and (

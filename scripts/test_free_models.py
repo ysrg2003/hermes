@@ -47,6 +47,44 @@ class FreeModelPolicyTests(unittest.TestCase):
             self.assertIn("on_limit", policy)
             self.assertIn("source_url", policy)
 
+    def test_kilo_uses_documented_anonymous_gateway_endpoint(self):
+        self.assertEqual(free_models.KILO_URL, "https://ai-gateway.kilo.ai/api/v1/models")
+        self.assertEqual(
+            free_models.KILO_CHAT,
+            "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+        )
+        kilo = configure_free_catalog.ENDPOINTS["kilocode"]
+        self.assertEqual(kilo["base_url"], "https://ai-gateway.kilo.ai/api/v1")
+        self.assertIsNone(kilo["api_key_env"])
+
+        model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+        with mock.patch.object(free_models, "_post_json", return_value=(True, "OK")) as post:
+            self.assertEqual(
+                free_models._verify({"provider": "kilocode", "model": model}, {}),
+                (True, "chat ok: OK"),
+            )
+        post.assert_called_once_with(
+            free_models.KILO_CHAT,
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": "reply OK"}],
+                "max_tokens": 1,
+            },
+            timeout=25,
+        )
+
+    def test_old_probe_results_are_not_treated_as_live_verified(self):
+        stale_result = {
+            "provider": "kilocode",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "free": True,
+            "usable": True,
+            "verified": True,
+            "verification": "chat ok: None",
+            "verification_method": "live chat request",
+        }
+        self.assertFalse(free_models.is_live_verified_free_model(stale_result))
+
     def test_oauth_only_nous_is_not_reported_as_live_verified(self):
         ok, detail = free_models._verify({"provider": "nous", "model": "listed:free"}, {})
         self.assertFalse(ok)
@@ -152,13 +190,13 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "provider": "cloudflare", "model": "@cf/meta/llama-3.1-8b-instruct",
                     "free": True, "usable": True, "verified": True, "requires_key": True,
                     "api_key_env": "CLOUDFLARE_API_TOKEN",
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
                 {
                     "provider": "openrouter", "model": "example/free",
                     "free": True, "usable": True, "verified": True, "requires_key": True,
                     "api_key_env": "OPENROUTER_API_KEY",
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
             ],
         }
@@ -243,7 +281,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "verified": True,
                     "requires_key": True,
                     "api_key_env": "OPENROUTER_API_KEY",
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
                 {
                     "provider": "google",
@@ -253,7 +291,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "verified": True,
                     "requires_key": True,
                     "api_key_env": "GEMINI_API_KEY",
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
                 {
                     "provider": "kilocode",
@@ -262,7 +300,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "usable": True,
                     "verified": True,
                     "requires_key": False,
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
                 {
                     "provider": "kilocode",
@@ -271,7 +309,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "usable": True,
                     "verified": True,
                     "requires_key": False,
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
             ],
         }
@@ -406,6 +444,23 @@ class FreeModelPolicyTests(unittest.TestCase):
         self.assertIn("Retry-After=75", detail)
         self.assertIn("x-should-retry=false", detail)
 
+    def test_live_probe_rejects_empty_assistant_content(self):
+        for content in (None, ""):
+            with self.subTest(content=content):
+                http_response = mock.MagicMock()
+                http_response.status = 200
+                http_response.read.return_value = json.dumps(
+                    {"choices": [{"message": {"content": content}}]}
+                ).encode()
+                context = mock.MagicMock()
+                context.__enter__.return_value = http_response
+                with mock.patch.object(
+                    free_models.urllib.request, "urlopen", return_value=context
+                ):
+                    ok, detail = free_models._post_json("https://provider.invalid", {})
+                self.assertFalse(ok)
+                self.assertEqual(detail, "empty response content")
+
     def test_catalog_attaches_access_policy_to_each_model(self):
         sample = {
             "provider": "kilocode",
@@ -433,7 +488,7 @@ class FreeModelPolicyTests(unittest.TestCase):
         model = catalog["models"][0]
         self.assertEqual(model["limit_policy"], "kilocode")
         self.assertIsNone(model["api_key_env"])
-        self.assertEqual(model["verification_method"], "live chat request")
+        self.assertEqual(model["verification_method"], free_models.LIVE_CHAT_VERIFICATION_METHOD)
         self.assertFalse(model["requires_key"])
         self.assertTrue(model["usable"])
         self.assertTrue(model["verified"])
@@ -483,7 +538,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "verified": True,
                     "requires_key": False,
                     "verification": "chat ok",
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
                 {
                     "provider": "openrouter",
@@ -492,7 +547,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "usable": False,
                     "verified": False,
                     "requires_key": True,
-                    "verification_method": "live chat request",
+                    "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
                 },
             ],
         }

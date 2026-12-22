@@ -174,7 +174,7 @@ index 00000000..ed963a9c
 +            not item.get("free")
 +            or not item.get("verified")
 +            or not item.get("usable")
-+            or item.get("verification_method") != "live chat request"
++            or item.get("verification_method") != "live chat response with nonempty assistant text"
 +            or (item.get("requires_key") and not os.environ.get(str(item.get("api_key_env") or "")))
 +        ):
 +            continue
@@ -262,7 +262,7 @@ index 00000000..ed963a9c
 +            not item.get("free")
 +            or not item.get("verified")
 +            or not item.get("usable")
-+            or item.get("verification_method") != "live chat request"
++            or item.get("verification_method") != "live chat response with nonempty assistant text"
 +            or (item.get("requires_key") and not os.environ.get(str(item.get("api_key_env") or "")))
 +        ):
 +            continue

@@ -286,12 +286,12 @@ def main() -> int:
                 "provider": "openrouter", "model": "openrouter/free", "free": True,
                 "requires_key": True, "api_key_env": "OPENROUTER_API_KEY",
                 "verified": False, "usable": False,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
             {
                 "provider": "kilocode", "model": "kilo-auto/free", "free": True,
                 "requires_key": False, "verified": True, "usable": True,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
         ], "free_candidate_counts": {"kilocode": 1, "openrouter": 1, "cloudflare": 0},
             "provider_policies": free_models.PROVIDER_POLICIES,
@@ -328,28 +328,28 @@ def main() -> int:
             {
                 "provider": "kilocode", "model": "kilo-auto/free", "free": True,
                 "requires_key": False, "verified": True, "usable": True,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
             {
                 "provider": "kilocode", "model": "upstage/solar-mini-4-5-free", "free": True,
                 "requires_key": False, "verified": False, "usable": False,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
             {
                 "provider": "openrouter", "model": "google/gemma-4-26b-a4b-it:free", "free": True,
                 "requires_key": True, "verified": False, "usable": False,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
             {
                 "provider": "google", "model": "gemini-4-hydrogen", "free": True,
                 "requires_key": True, "api_key_env": "GEMINI_API_KEY",
                 "verified": False, "usable": False,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
             {
                 "provider": "opencode", "model": "big-pickle", "free": True,
                 "requires_key": True, "verified": False, "usable": False,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
             {
                 "provider": "nous", "model": "upstage/solar-mini-4-5:free", "free": True,
@@ -379,13 +379,13 @@ def main() -> int:
             {
                 "provider": "kilocode", "model": "kilo-auto/free", "free": True,
                 "requires_key": False, "verified": True, "usable": True,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
             {
                 "provider": "openrouter", "model": "openrouter/free", "free": True,
                 "requires_key": True, "api_key_env": "OPENROUTER_API_KEY",
                 "verified": True, "usable": True,
-                "verification_method": "live chat request",
+                "verification_method": free_models.LIVE_CHAT_VERIFICATION_METHOD,
             },
         ]}), encoding="utf-8")
         groups = provider_groups()
