@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — Telegram vault tool availability
+
+- Register vault and provider-key agent tools under a dedicated configurable `secrets` toolset, and enable/verify it on Telegram after restoring persisted configuration.
+- Extend the API-key smoke check to confirm the `secrets` toolset resolves for Telegram and owns each vault/provider-key tool.
+
 ## Unreleased — native Linux runtime integration
 
 - Enable Hermes' standard Telegram tool groups, including native terminal/process and filesystem capabilities, after restoring persisted configuration.

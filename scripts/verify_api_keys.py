@@ -25,6 +25,7 @@ from hermes_cli.commands import COMMAND_REGISTRY
 from hermes_cli.commands_platforms import telegram_menu_commands
 from hermes_cli.free_models import format_provider_groups, merge_catalog_picker_providers, provider_groups
 from tools.registry import registry as tool_registry
+from tools.toolsets import _get_platform_tools, resolve_toolset
 import tools.secrets_tools as secrets_tools
 
 
@@ -202,8 +203,55 @@ def main() -> int:
         assert by_slug["free-opencode"]["needs_key"] is True
         assert by_slug["nous"]["usable_models"] == ["upstage/solar-mini-4-5:free"]
 
-        for tool_name in ("vault_set", "vault_list", "vault_get", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove"):
-            assert tool_registry.get_entry(tool_name) is not None, f"agent tool missing: {tool_name}"
+        secret_tools = {
+            "vault_set", "vault_list", "vault_get", "vault_remove", "vault_bind_env",
+            "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove",
+        }
+        telegram_toolset_names = {
+            "secrets", "web", "browser", "terminal", "file", "code_execution",
+            "vision", "image_gen", "tts", "skills", "todo", "memory",
+            "session_search", "connections", "clarify", "delegation", "cronjob",
+            "computer_use",
+        }
+        telegram_toolsets = _get_platform_tools(
+            {"platform_toolsets": {"telegram": sorted(telegram_toolset_names)}},
+            "telegram",
+            include_default_mcp_servers=False,
+        )
+        assert telegram_toolset_names <= telegram_toolsets, (
+            f"Telegram toolsets missing: {sorted(telegram_toolset_names - telegram_toolsets)}"
+        )
+        assert secret_tools <= set(resolve_toolset("secrets")), "secret toolset is incomplete"
+        expected_tools_by_toolset = {
+            "secrets": secret_tools,
+            "web": {"web_search", "web_extract"},
+            "browser": {"browser_exec", "browser_cdp", "browser_dialog", "browser_vault"},
+            "terminal": {"terminal", "process_manage"},
+            "file": {"read_file", "write_file", "patch", "search_files"},
+            "code_execution": {"execute_code"},
+            "vision": {"vision_analyze"},
+            "image_gen": {"image_generate"},
+            "tts": {"text_to_speech"},
+            "skills": {"skills_list", "skill_view", "skill_manage"},
+            "todo": {"todo_list"},
+            "memory": {"memory"},
+            "session_search": {"session_search"},
+            "connections": {"manage_connections"},
+            "clarify": {"clarify"},
+            "delegation": {"delegate_task"},
+            "cronjob": {"cronjob_manage"},
+            "computer_use": {"computer_use"},
+        }
+        for toolset_name, expected_tools in expected_tools_by_toolset.items():
+            resolved = set(resolve_toolset(toolset_name))
+            assert expected_tools <= resolved, (
+                f"{toolset_name} missing tools: {sorted(expected_tools - resolved)}"
+            )
+            assert toolset_name in telegram_toolsets, f"{toolset_name} missing for Telegram"
+        for tool_name in secret_tools:
+            entry = tool_registry.get_entry(tool_name)
+            assert entry is not None, f"agent tool missing: {tool_name}"
+            assert entry.toolset == "secrets", f"agent tool uses wrong toolset: {tool_name}"
         print("API key chat command OK (store/list/remove, vault, catalog unlock, grouping, picker merge, tools, no echo)")
         return 0
     finally:

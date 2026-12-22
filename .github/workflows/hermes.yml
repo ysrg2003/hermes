@@ -191,9 +191,9 @@ jobs:
           # Apply after restoring config.yaml so the state snapshot cannot undo
           # the Telegram tool selection. hermes-telegram is an implicit platform
           # bundle, not a configurable toolset; configure its feature groups here.
-          hermes tools enable --platform telegram web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use
+          hermes tools enable --platform telegram secrets web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use
           hermes tools list --platform telegram > "$RUNNER_TEMP/telegram-tools.txt"
-          REQUIRED_TOOLSETS="web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use"
+          REQUIRED_TOOLSETS="secrets web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use"
           for toolset in $REQUIRED_TOOLSETS; do
             if ! grep -Eq "✓[[:space:]]+enabled[[:space:]]+${toolset}([[:space:]]|$)" "$RUNNER_TEMP/telegram-tools.txt"; then
               echo "Missing Telegram toolset: $toolset"
@@ -289,7 +289,8 @@ jobs:
           set -euo pipefail
           echo "HERMES_HOME=$HERMES_HOME"
           curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]; print("BOT_USERNAME=" + d["username"])'
-          hermes tools list 2>/dev/null | grep -E 'vault_set|vault_list' || echo "vault tools not listed"
+          hermes tools list --platform telegram > "$RUNNER_TEMP/telegram-tools.txt"
+          grep -Eq '✓[[:space:]]+enabled[[:space:]]+secrets([[:space:]]|$)' "$RUNNER_TEMP/telegram-tools.txt"
           ls -la "$HERMES_HOME/vault" 2>/dev/null || echo "no vault dir"
 
       - name: Run Hermes gateway
