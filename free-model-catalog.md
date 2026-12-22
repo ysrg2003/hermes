@@ -1,7 +1,7 @@
 ## Free model catalog
 
-Models generated: 2026-12-21T10:19:56.920759+00:00
-Provider policies checked: 2026-12-22T09:29:13.080603+00:00
+Models generated: 2026-12-22T09:39:31.883759+00:00
+Provider policies checked: 2026-12-22T09:39:31.883759+00:00
 
 Free status comes from each provider's live catalog/pricing metadata; `usable` is separate from zero-price eligibility. Most providers receive a live chat probe. Nous is catalog-checked only because this refresh has no Portal OAuth session. The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. See each linked provider policy for current details.
 
@@ -16,12 +16,12 @@ Free status comes from each provider's live catalog/pricing metadata; `usable` i
 | [opencode](https://opencode.ai/docs/zen/) | Live Zen catalog reports zero for all published model cost dimensions | Yes | OpenCode Zen API key | Free offers are listed, but no fixed request allowance is published (Account/provider; exact free-model quota scope not published) | Not published — Not published | Honor Retry-After when present; otherwise back off and fall back to another provider. Do not assume a reset time. |
 | [openrouter](https://openrouter.ai/docs/faq) · [quota](https://openrouter.ai/docs/client-sdks/typescript/models/freemodeldailyrequests) | Live model catalog reports zero for every published price dimension | Yes | OpenRouter API key | 50 free-model requests/day by default; 1,000/day after at least $10 in credits have been purchased (Account-wide across free models) | Daily — UTC midnight | Honor Retry-After when present; otherwise wait for UTC midnight or select another provider. Do not retry in a tight loop. |
 
-- Free models: 54
-- Verified/usable with configured access: 11
+- Free models: 55
+- Verified/usable with configured access: 13
 
 | Provider | Free | Usable |
 | --- | ---: | ---: |
-| kilocode | 16 | 10 |
+| kilocode | 17 | 12 |
 | nous | 1 | 1 |
 | nvidia | 12 | 0 |
 | opencode | 10 | 0 |
@@ -32,19 +32,20 @@ Free status comes from each provider's live catalog/pricing metadata; `usable` i
 - `kilocode/kilo-auto/free` — chat ok: None (verification: live chat request)
 - `kilocode/liquid/lfm-3-1.7b:free` — chat ok: None (verification: live chat request)
 - `kilocode/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` — chat ok: None (verification: live chat request)
+- `kilocode/nvidia/nemotron-3-ultra-550b-a55b:free` — chat ok: None (verification: live chat request)
 - `kilocode/nvidia/nemotron-3.5-lightning:free` — chat ok:  (verification: live chat request)
 - `kilocode/nvidia/nemotron-3.5-super-vl:free` — chat ok: None (verification: live chat request)
 - `kilocode/openrouter/free` — chat ok: None (verification: live chat request)
 - `kilocode/recursive/flint-v1.1:free` — chat ok: None (verification: live chat request)
+- `kilocode/reflection/beam-contributor` — chat ok:  (verification: live chat request)
 - `kilocode/stealth/glyph-cluster` — chat ok:  (verification: live chat request)
 - `kilocode/upstage/solar-mini-4-5-free` — chat ok: OK (verification: live chat request)
 - `kilocode/~recursive/flint-latest:free` — chat ok: None (verification: live chat request)
-- `nous/upstage/solar-mini-4-5:free` — listed as free by the generated model catalog; runtime chat requires Hermes/Nous Portal OAuth and is not probed here (verification: live catalog listing; runtime OAuth is not probed)
+- `nous/upstage/solar-mini-4-5:free` — listed as free by the live model catalog; runtime chat requires Hermes/Nous Portal OAuth and is not probed here (verification: live catalog listing; runtime OAuth is not probed)
 
 ### Not usable now
 
-- `kilocode/nvidia/nemotron-3-ultra-550b-a55b:free` — HTTP 400 (verification: live chat request)
-- `kilocode/prime-intellect/intellect-4:free` — HTTP 429 (verification: live chat request)
+- `kilocode/prime-intellect/intellect-4:free` — HTTP 429; Retry-After=1 (verification: live chat request)
 - `kilocode/recursive/flint-v1.1` — HTTP 401 (verification: live chat request)
 - `kilocode/scaledown/toolcall` — HTTP 401 (verification: live chat request)
 - `kilocode/scaledown/toolcall-fast:free` — HTTP 400 (verification: live chat request)
@@ -83,4 +84,5 @@ Free status comes from each provider's live catalog/pricing metadata; `usable` i
 - `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` — NVIDIA_API_KEY not set (verification: live chat request)
 - `nvidia/poolside/laguna-xs-2.1` — NVIDIA_API_KEY not set (verification: live chat request)
 - `nvidia/stepfun-ai/step-5-preview` — NVIDIA_API_KEY not set (verification: live chat request)
-- … and 3 more
+- `nvidia/thinkingmachines/inkling-2-mini` — NVIDIA_API_KEY not set (verification: live chat request)
+- … and 2 more
