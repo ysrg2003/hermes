@@ -15,7 +15,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 KILO_URL = "https://ai-gateway.kilo.ai/api/v1/models"
@@ -30,6 +30,82 @@ NVIDIA_PAGES = [
 ]
 NOUS_URL = "https://inference-api.nousresearch.com/v1/models"
 GROQ_DOCS = "https://console.groq.com/docs/models"
+MAX_CATALOG_AGE = timedelta(hours=36)
+
+PROVIDER_POLICIES = {
+    "kilocode": {
+        "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
+        "api_key_required": False,
+        "auth_requirement": "No API key for anonymous free-model access; signed-in account optional",
+        "quota_scope": "Shared free-model allowance per account when signed in, or per source IP when anonymous",
+        "published_limit": "Not published",
+        "reset_window": "Not published",
+        "reset_timezone": "Not published",
+        "on_limit": "HTTP 429; do not retry immediately. Honor Retry-After if returned; otherwise fall back to another provider and retry later.",
+        "source_url": "https://kilo.ai/docs/gateway/usage-and-billing",
+        "quota_source_url": "https://kilo.ai/docs/gateway/models-and-providers",
+    },
+    "openrouter": {
+        "free_evidence": "Live model catalog reports zero for every published price dimension",
+        "api_key_required": True,
+        "api_key_env": "OPENROUTER_API_KEY",
+        "auth_requirement": "OpenRouter API key",
+        "quota_scope": "Account-wide across free models",
+        "published_limit": "50 free-model requests/day by default; 1,000/day after at least $10 in credits have been purchased",
+        "reset_window": "Daily",
+        "reset_timezone": "UTC midnight",
+        "on_limit": "Honor Retry-After when present; otherwise wait for UTC midnight or select another provider. Do not retry in a tight loop.",
+        "source_url": "https://openrouter.ai/docs/faq",
+        "quota_source_url": "https://openrouter.ai/docs/client-sdks/typescript/models/freemodeldailyrequests",
+    },
+    "opencode": {
+        "free_evidence": "Live Zen catalog reports zero for all published model cost dimensions",
+        "api_key_required": True,
+        "api_key_env": "OPENCODE_ZEN_API_KEY",
+        "auth_requirement": "OpenCode Zen API key",
+        "quota_scope": "Account/provider; exact free-model quota scope not published",
+        "published_limit": "Free offers are listed, but no fixed request allowance is published",
+        "reset_window": "Not published",
+        "reset_timezone": "Not published",
+        "on_limit": "Honor Retry-After when present; otherwise back off and fall back to another provider. Do not assume a reset time.",
+        "source_url": "https://opencode.ai/docs/zen/",
+    },
+    "nvidia": {
+        "free_evidence": "NVIDIA Build model page labels the endpoint Free; free access is for prototyping",
+        "api_key_required": True,
+        "api_key_env": "NVIDIA_API_KEY",
+        "auth_requirement": "NVIDIA API key",
+        "quota_scope": "Per model/account; dashboard shows the account-specific limit",
+        "published_limit": "Up to 40 requests/minute for most models; individual limits vary",
+        "reset_window": "Per-minute rate window; model/account exceptions may apply",
+        "reset_timezone": "Not applicable to the published per-minute rate window",
+        "on_limit": "Honor Retry-After when present; otherwise back off for at least 60 seconds and consult the NVIDIA dashboard before retrying.",
+        "source_url": "https://build.nvidia.com/api/runtime/content/help-center-faq.yaml",
+    },
+    "nous": {
+        "free_evidence": "Live model catalog uses a :free model ID or reports zero input/output prices",
+        "api_key_required": False,
+        "auth_requirement": "Hermes/Nous Portal OAuth login (not a provider API key)",
+        "quota_scope": "Nous account/tier; public free-tier quota scope not documented",
+        "published_limit": "No fixed free-tier request allowance published for this endpoint",
+        "reset_window": "Not published",
+        "reset_timezone": "Not published",
+        "on_limit": "Honor Retry-After when present; otherwise back off and wait for provider recovery. Do not assume a reset time.",
+        "source_url": "https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models",
+    },
+    "groq": {
+        "free_evidence": "No free chat model currently passes the catalog's pricing criteria",
+        "api_key_required": True,
+        "api_key_env": "GROQ_API_KEY",
+        "auth_requirement": "Groq API key",
+        "quota_scope": "Account/model; depends on Groq plan",
+        "published_limit": "No $0 chat SKU is currently included in this catalog",
+        "reset_window": "Not applicable until a free model is listed",
+        "reset_timezone": "Not applicable until a free model is listed",
+        "on_limit": "No free catalog model is enabled; recheck official model/pricing documentation on refresh.",
+        "source_url": GROQ_DOCS,
+    },
+}
 
 
 def _get(url: str, *, headers: dict[str, str] | None = None, timeout: float = 30) -> bytes:
@@ -49,6 +125,39 @@ def _num(value: Any) -> float:
         return -1.0
 
 
+def _has_positive_price(value: Any) -> bool:
+    """Whether any numeric field in a provider pricing object is greater than zero."""
+    if isinstance(value, dict):
+        return any(_has_positive_price(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_has_positive_price(item) for item in value)
+    parsed = _num(value)
+    return parsed > 0
+
+
+def catalog_freshness_error(catalog: dict[str, Any], *, now: datetime | None = None) -> str | None:
+    """Return a fail-closed error when model pricing/availability evidence is stale."""
+    generated_at = catalog.get("generated_at")
+    if not isinstance(generated_at, str) or not generated_at.strip():
+        return "catalog is missing generated_at; refresh it before using free models"
+    try:
+        timestamp = datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
+    except ValueError:
+        return "catalog generated_at is invalid; refresh it before using free models"
+    if timestamp.tzinfo is None:
+        return "catalog generated_at must include a timezone; refresh it before using free models"
+    reference = now or datetime.now(timezone.utc)
+    if reference.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    age = reference.astimezone(timezone.utc) - timestamp.astimezone(timezone.utc)
+    if age < timedelta(minutes=-5):
+        return "catalog generated_at is in the future; refresh it before using free models"
+    if age > MAX_CATALOG_AGE:
+        hours = age.total_seconds() / 3600
+        return f"catalog is {hours:.1f} hours old (maximum {MAX_CATALOG_AGE.total_seconds() / 3600:.0f}); refresh before using free models"
+    return None
+
+
 def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None, timeout: float = 25) -> tuple[bool, str]:
     body = json.dumps(payload).encode()
     req = urllib.request.Request(
@@ -65,7 +174,14 @@ def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str] | None
             return False, "no choices"
         return True, str(choices[0].get("message", {}).get("content", ""))[:80]
     except urllib.error.HTTPError as exc:
-        return False, f"HTTP {exc.code}"
+        detail = f"HTTP {exc.code}"
+        retry_after = exc.headers.get("Retry-After") if exc.headers else None
+        should_retry = exc.headers.get("x-should-retry") if exc.headers else None
+        if retry_after:
+            detail += f"; Retry-After={retry_after}"
+        if should_retry:
+            detail += f"; x-should-retry={should_retry}"
+        return False, detail
     except Exception as exc:
         return False, str(exc)[:160]
 
@@ -95,7 +211,7 @@ def _kilo_models() -> list[dict[str, Any]]:
         free = bool(item.get("isFree")) or (
             _num(pricing.get("prompt")) == 0 and _num(pricing.get("completion")) == 0
         )
-        if not free or not _text_only(item):
+        if not free or _has_positive_price(pricing) or not _text_only(item):
             continue
         if _num(pricing.get("request")) > 0:
             continue
@@ -120,7 +236,7 @@ def _openrouter_models() -> list[dict[str, Any]]:
         pricing = item.get("pricing") or {}
         if _num(pricing.get("prompt")) != 0 or _num(pricing.get("completion")) != 0:
             continue
-        if _num(pricing.get("request")) > 0 or _num(pricing.get("image")) > 0:
+        if _has_positive_price(pricing):
             continue
         if not _text_only(item) or not _tools(item):
             continue
@@ -149,6 +265,8 @@ def _opencode_models() -> list[dict[str, Any]]:
         inp = (text.get("input") or {}).get("price")
         out_price = (text.get("output") or {}).get("price")
         if _num(inp) != 0 or _num(out_price) != 0:
+            continue
+        if _has_positive_price(cost):
             continue
         if not _text_only(item):
             continue
@@ -242,7 +360,10 @@ def _nous_models() -> list[dict[str, Any]]:
     for item in raw:
         model_id = str(item.get("id") or "")
         pricing = item.get("pricing") or {}
-        if not (model_id.endswith(":free") or (_num(pricing.get("prompt")) == 0 and _num(pricing.get("completion")) == 0)):
+        explicitly_free = model_id.endswith(":free") or (
+            _num(pricing.get("prompt")) == 0 and _num(pricing.get("completion")) == 0
+        )
+        if not explicitly_free or _has_positive_price(pricing):
             continue
         if not _text_only(item):
             continue
@@ -292,7 +413,7 @@ def _verify(item: dict[str, Any], keys: dict[str, str]) -> tuple[bool, str]:
         ok, detail = _post_json("https://api.groq.com/openai/v1/chat/completions", {"model": model, "messages": [{"role": "user", "content": "reply OK"}], "max_tokens": 1}, {"Authorization": f"Bearer {key}"}, 25)
         return ok, ("chat ok: " + detail) if ok else detail
     if provider == "nous":
-        return True, "hermes free tier"
+        return True, "listed as free by the live model catalog; runtime chat requires Hermes/Nous Portal OAuth and is not probed here"
     return False, "no verifier"
 
 
@@ -333,8 +454,14 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         ok, detail = _verify(item, keys)
         item["verified"] = ok
         item["verification"] = detail[:400]
+        item["verification_method"] = (
+            "live catalog listing; runtime OAuth is not probed"
+            if item["provider"] == "nous" else "live chat request"
+        )
         item["usable"] = bool(ok and (not item.get("requires_key") or keys.get(key_for.get(item["provider"], ""), "")))
         item["verified_at"] = verified_at
+        item["limit_policy"] = item["provider"]
+        item["api_key_env"] = PROVIDER_POLICIES[item["provider"]].get("api_key_env")
         if not item.get("tools"):
             item["usable"] = False
 
@@ -351,6 +478,8 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
             "nous": NOUS_URL,
         },
         "errors": errors,
+        "policy_checked_at": verified_at,
+        "provider_policies": PROVIDER_POLICIES,
         "counts": {
             "total": len(unique),
             "usable": sum(1 for m in unique if m.get("usable")),
@@ -372,13 +501,20 @@ def main() -> int:
         "GROQ_API_KEY": os.environ.get("GROQ_API_KEY", ""),
     }
     catalog = build(keys)
-    with open(args.output, "w", encoding="utf-8") as handle:
-        json.dump(catalog, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
     print(json.dumps(catalog["counts"], ensure_ascii=False))
     for provider, rows in catalog["errors"].items():
         print(f"{provider} error: {rows}", file=sys.stderr)
-    return 0 if catalog["counts"]["total"] else 2
+    if catalog["errors"]:
+        print("catalog refresh incomplete; leaving existing output untouched", file=sys.stderr)
+        return 2
+    if not catalog["counts"]["total"]:
+        print("catalog refresh returned no free models; leaving existing output untouched", file=sys.stderr)
+        return 2
+
+    with open(args.output, "w", encoding="utf-8") as handle:
+        json.dump(catalog, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    return 0
 
 
 if __name__ == "__main__":

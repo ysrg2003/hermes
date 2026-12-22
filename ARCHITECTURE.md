@@ -25,7 +25,7 @@ The runner's native Linux environment is the execution host for Hermes terminal,
 | `.github/workflows/hermes.yml` | Main runtime: install and patch Hermes, enable its Telegram tool bundle, verify Linux/workspace readiness, restore state, configure model/browser/Telegram, run the gateway, save state, and optionally chain another block. |
 | `.github/workflows/hermes_preflight.yml` | Manually checks Hermes installation, browser readiness, state-repository access, and a pinned free model. |
 | `.github/workflows/login-nous.yml` | Manually performs Nous OAuth device login and stores `auth.json` in the private state repository. |
-| `.github/workflows/free_models.yml` | Daily/manual catalog refresh; writes `free-models.json` and the human-readable `free-model-catalog.md` back to this repository. |
+| `.github/workflows/free_models.yml` | Runs offline policy tests, daily/manual catalog refresh, renders provider quota/access metadata, and writes `free-models.json` plus `free-model-catalog.md` back to this repository. |
 | `.github/workflows/keepalive.yml` | Monthly heartbeat commit to prevent GitHub from disabling scheduled workflows for inactivity. |
 | `.github/workflows/browser_persist_test.yml` | Manual integration test that writes a browser marker to the private state repository and verifies it in a later job. |
 
@@ -39,7 +39,9 @@ The runner's native Linux environment is the execution host for Hermes terminal,
 | `run_agent_current.py` | Byte-for-byte copy of `scripts/run_agent.py`; keep them synchronized if maintaining that legacy runner. |
 | `scripts/verify_free_catalog.py` | Smoke-checks the patched `/model` filtering, using a fixture in unit mode and the installed runtime/catalog in integration mode. |
 | `scripts/verify_api_keys.py` | Smoke-checks command registration, provider-key storage/removal, encrypted vault behavior, catalog unlocks, picker merging, and registered agent tools using a temporary Hermes home. |
-| `scripts/free_models.py` | Fetches provider model lists, filters for free text/chat models, verifies availability where possible, and emits the catalog JSON. |
+| `scripts/free_models.py` | Fetches provider model lists, rejects positive price dimensions, records credentials and quota/reset/429 policies, verifies availability where possible, and emits the catalog JSON. |
+| `scripts/render_free_catalog.py` | Renders model status and provider access/quota policies from the generated catalog JSON. |
+| `scripts/test_free_models.py` | Offline tests for pricing filters, provider credential/reset policies, 429 retry metadata, and the rendered report. |
 | `scripts/free_model.py` | Reads the catalog and selects the first usable Nous free model; fails rather than falling back to a Kilo API-key model if Nous is unavailable. |
 | `scripts/configure_free_catalog.py` | Translates usable catalog entries into Hermes custom-provider configuration and excludes paid built-in providers from the model catalog. |
 
@@ -75,8 +77,8 @@ The patch files target the exact upstream Hermes revision pinned in `hermes.yml`
 
 - `config/allowed_chat_id` is the allowlist file consumed by the legacy polling runner. The active workflow instead requires the `ALLOWED_CHAT_ID` Actions repository variable and writes it to Hermes' Telegram configuration.
 - `jobs/example.json` documents the legacy runner's job schema (`id`, `enabled`, UTC five-field cron `schedule`, `prompt`, and optional `chat_id`). The active native-gateway workflow does not process these jobs.
-- `free-models.json` is generated machine-readable catalog data. Top-level fields include generation time, source URLs, fetch errors, counts, and model records. Each model records provider/model ID, free/chat/tool eligibility, key requirement, verification status/details, pricing, and source metadata.
-- `free-model-catalog.md` is a generated human-readable report of catalog counts, usable entries, and entries not currently usable without a key. Do not edit it as the source of truth; the daily workflow regenerates it from `free-models.json`.
+- `free-models.json` is generated machine-readable catalog data. Top-level fields include generation time, source URLs, fetch errors, counts, provider credential/quota policies, and model records. Each model records provider/model ID, free/chat/tool eligibility, API-key requirement, verification status/method/details, pricing, limit-policy reference, and source metadata.
+- `free-model-catalog.md` is a generated human-readable report of catalog counts, usable entries, entries not currently usable, and provider-level free/access/quota/reset/429 policies. Do not edit it as the source of truth; the daily workflow regenerates it from `free-models.json`.
 - `.gitignore` excludes local Hermes state, generated runtime state, bytecode, and OS metadata from ordinary commits.
 - `CHANGELOG.md` records user-visible release changes. `DEPLOYMENT.md` distinguishes the Actions runner deployment from persistent VM/container hosting and reminds operators to use only one bot runtime.
 
@@ -84,7 +86,7 @@ The patch files target the exact upstream Hermes revision pinned in `hermes.yml`
 
 ### Free model catalog
 
-`free_models.yml` runs `scripts/free_models.py`, which fetches the Kilo, OpenRouter, OpenCode Zen, NVIDIA NIM, and Nous catalogs. Groq documentation is recorded as a source, but `_groq_models()` currently returns no entries because the published rates do not identify a free chat SKU. The script retains models that meet provider-specific free/text/chat checks and verifies those requiring credentials when the relevant Actions secret exists. It writes `free-models.json`; the workflow also renders `free-model-catalog.md` and commits both files when changed.
+`free_models.yml` runs offline policy tests and `scripts/free_models.py`, which fetches the Kilo, OpenRouter, OpenCode Zen, NVIDIA NIM, and Nous catalogs. Groq documentation is recorded as a source, but `_groq_models()` currently returns no entries because the published rates do not identify a free chat SKU. The script rejects positive price dimensions, records whether an API key or separate OAuth is required, attaches provider quota/reset/429 metadata, and verifies what it can using model listings and live inference probes. A Nous catalog listing is explicitly distinguished from a live inference probe because the refresh workflow has no Portal OAuth session. HTTP 429 handling records retry headers and never retries the verifier request in a tight loop. A refresh with any source error or no candidates exits before writing the output, preserving the last complete catalog. The workflow renders `free-model-catalog.md` and commits both files only after a complete refresh. Model selection and custom-provider configuration fail closed when the catalog is over 36 hours old. This metadata is guidance only: the active deployment currently pins Nous and does not automatically fail over when live inference is rate-limited.
 
 At runtime, `hermes.yml` copies the catalog into Hermes home and calls `configure_free_catalog.py`. The patch uses that same catalog to filter model rows and expose provider groups in `/model`. Free models lacking a needed key can remain visible as locked choices, but only usable entries are configured for selection; choosing a locked model returns key guidance. `/key` adds/removes supported provider API keys, while `/vault` and the agent tools manage arbitrary encrypted secrets.
 

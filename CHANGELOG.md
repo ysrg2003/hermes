@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — free-model quota and credential audit
+
+- Record whether each provider requires an API key, separate OAuth, published quota/reset windows, and provider-specific 429 handling guidance.
+- Reject free model catalog entries with any positive published price dimension and retain `Retry-After`/`x-should-retry` on verifier 429 responses.
+- Render access/quota policy alongside the daily model catalog and add offline tests for pricing, credentials, rate limits, and reporting.
+- Fail incomplete catalog refreshes before writing output, preserving the last complete snapshot when a provider is unreachable.
+- Refuse model selection/configuration when the checked-in pricing and availability snapshot is older than 36 hours.
+
 ## Unreleased — one-turn vault disclosure authorization
 
 - Require an explicit request in the current message before revealing a named vault value; ambiguous follow-ups no longer inherit permission from earlier turns.

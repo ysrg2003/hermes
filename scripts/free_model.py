@@ -11,6 +11,8 @@ import os
 import sys
 from pathlib import Path
 
+from free_models import catalog_freshness_error
+
 CATALOG = Path(os.environ.get("FREE_MODELS_FILE", "free-models.json"))
 
 
@@ -19,6 +21,11 @@ def main() -> int:
         catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     except Exception as exc:
         print(f"catalog error: {exc}", file=sys.stderr)
+        return 1
+
+    freshness_error = catalog_freshness_error(catalog)
+    if freshness_error:
+        print(f"catalog error: {freshness_error}", file=sys.stderr)
         return 1
 
     models = [m for m in catalog.get("models") or [] if m.get("usable") and m.get("free")]

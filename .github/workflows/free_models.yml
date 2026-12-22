@@ -30,48 +30,10 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
+          python3 scripts/test_free_models.py
           python3 scripts/free_models.py --output free-models.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          catalog = json.load(open("free-models.json", encoding="utf-8"))
-          counts = catalog["counts"]
-          lines = [
-              "## Free model catalog",
-              "",
-              f"Generated: {catalog['generated_at']}",
-              "",
-              f"- Free models: {counts['free']}",
-              f"- Verified/usable now: {counts['usable']}",
-              "",
-              "| Provider | Free | Usable |",
-              "| --- | ---: | ---: |",
-          ]
-          by_provider = {}
-          for model in catalog["models"]:
-              row = by_provider.setdefault(model["provider"], {"free": 0, "usable": 0})
-              row["free"] += 1
-              if model.get("usable"):
-                  row["usable"] += 1
-          for provider in sorted(by_provider):
-              lines.append(f"| {provider} | {by_provider[provider]['free']} | {by_provider[provider]['usable']} |")
-          lines.extend(["", "### Usable now", ""])
-          usable = [m for m in catalog["models"] if m.get("usable")]
-          if usable:
-              for model in usable:
-                  lines.append(f"- `{model['provider']}/{model['model']}` — {model.get('verification', '')[:160]}")
-          else:
-              lines.append("- none")
-          lines.extend(["", "### Not usable without a key", ""])
-          unavailable = [m for m in catalog["models"] if m.get("free") and not m.get("usable")]
-          for model in unavailable[:40]:
-              lines.append(f"- `{model['provider']}/{model['model']}` — {model.get('verification', '')[:160]}")
-          if len(unavailable) > 40:
-              lines.append(f"- … and {len(unavailable) - 40} more")
-          Path("free-model-catalog.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-          print("\n".join(lines))
-          PY
+          python3 scripts/render_free_catalog.py --catalog free-models.json --output free-model-catalog.md
+          cat free-model-catalog.md
 
       - name: Publish catalog
         run: |

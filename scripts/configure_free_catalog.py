@@ -45,7 +45,13 @@ ENDPOINTS = {
 def load_catalog(path: Path) -> dict[str, Any]:
     import json
 
-    return json.loads(path.read_text(encoding="utf-8"))
+    from free_models import catalog_freshness_error
+
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    freshness_error = catalog_freshness_error(catalog)
+    if freshness_error:
+        raise ValueError(freshness_error)
+    return catalog
 
 
 def main() -> int:
@@ -69,7 +75,11 @@ def main() -> int:
         print("ruamel.yaml is required (pip install ruamel.yaml)", file=sys.stderr)
         return 1
 
-    catalog = load_catalog(catalog_path)
+    try:
+        catalog = load_catalog(catalog_path)
+    except (OSError, ValueError) as exc:
+        print(f"catalog error: {exc}", file=sys.stderr)
+        return 1
     models_by_provider: dict[str, list[str]] = {}
     for item in catalog.get("models") or []:
         if not item.get("usable") or not item.get("free"):

@@ -44,7 +44,10 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -62,7 +65,10 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -80,7 +86,10 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -98,7 +107,10 @@
       "verified": false,
       "verification": "HTTP 400",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -116,7 +128,10 @@
       "verified": true,
       "verification": "chat ok: ",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -134,7 +149,10 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -152,7 +170,10 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -170,7 +191,10 @@
       "verified": false,
       "verification": "HTTP 429",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -188,7 +212,10 @@
       "verified": false,
       "verification": "HTTP 401",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -206,7 +233,10 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -224,7 +254,10 @@
       "verified": false,
       "verification": "HTTP 401",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -242,7 +275,10 @@
       "verified": false,
       "verification": "HTTP 400",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -260,7 +296,10 @@
       "verified": false,
       "verification": "HTTP 400",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -278,7 +317,10 @@
       "verified": true,
       "verification": "chat ok: ",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -302,7 +344,10 @@
       "verified": true,
       "verification": "chat ok: OK",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "kilocode",
@@ -320,7 +365,10 @@
       "verified": true,
       "verification": "chat ok: None",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null,
+      "verification_method": "live chat request"
     },
     {
       "provider": "nous",
@@ -338,9 +386,12 @@
       },
       "note": "Hermes/Nous free tier",
       "verified": true,
-      "verification": "hermes free tier",
+      "verification": "listed as free by the generated model catalog; runtime chat requires Hermes/Nous Portal OAuth and is not probed here",
       "usable": true,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nous",
+      "api_key_env": null,
+      "verification_method": "live catalog listing; runtime OAuth is not probed"
     },
     {
       "provider": "openrouter",
@@ -358,7 +409,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -376,7 +430,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -394,7 +451,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -412,7 +472,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -430,7 +493,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -448,7 +514,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -466,7 +535,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -484,7 +556,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -502,7 +577,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -520,7 +598,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -538,7 +619,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -556,7 +640,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -574,7 +661,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -592,7 +682,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "openrouter",
@@ -610,7 +703,10 @@
       "verified": false,
       "verification": "OPENROUTER_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -628,7 +724,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -646,7 +745,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -664,7 +766,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -682,7 +787,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -700,7 +808,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -718,7 +829,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -736,7 +850,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -754,7 +871,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -772,7 +892,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "opencode",
@@ -790,7 +913,10 @@
       "verified": false,
       "verification": "OPENCODE_ZEN_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "opencode",
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -809,7 +935,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -828,7 +957,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -847,7 +979,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -866,7 +1001,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -885,7 +1023,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -904,7 +1045,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -923,7 +1067,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -942,7 +1089,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -961,7 +1111,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -980,7 +1133,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -999,7 +1155,10 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     },
     {
       "provider": "nvidia",
@@ -1018,7 +1177,85 @@
       "verified": false,
       "verification": "NVIDIA_API_KEY not set",
       "usable": false,
-      "verified_at": "2026-12-21T10:19:56.920759+00:00"
+      "verified_at": "2026-12-21T10:19:56.920759+00:00",
+      "limit_policy": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "verification_method": "live chat request"
     }
-  ]
+  ],
+  "policy_checked_at": "2026-12-22T09:29:13.080603+00:00",
+  "provider_policies": {
+    "kilocode": {
+      "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
+      "api_key_required": false,
+      "auth_requirement": "No API key for anonymous free-model access; signed-in account optional",
+      "quota_scope": "Shared free-model allowance per account when signed in, or per source IP when anonymous",
+      "published_limit": "Not published",
+      "reset_window": "Not published",
+      "reset_timezone": "Not published",
+      "on_limit": "HTTP 429; do not retry immediately. Honor Retry-After if returned; otherwise fall back to another provider and retry later.",
+      "source_url": "https://kilo.ai/docs/gateway/usage-and-billing",
+      "quota_source_url": "https://kilo.ai/docs/gateway/models-and-providers"
+    },
+    "openrouter": {
+      "free_evidence": "Live model catalog reports zero for every published price dimension",
+      "api_key_required": true,
+      "api_key_env": "OPENROUTER_API_KEY",
+      "auth_requirement": "OpenRouter API key",
+      "quota_scope": "Account-wide across free models",
+      "published_limit": "50 free-model requests/day by default; 1,000/day after at least $10 in credits have been purchased",
+      "reset_window": "Daily",
+      "reset_timezone": "UTC midnight",
+      "on_limit": "Honor Retry-After when present; otherwise wait for UTC midnight or select another provider. Do not retry in a tight loop.",
+      "source_url": "https://openrouter.ai/docs/faq",
+      "quota_source_url": "https://openrouter.ai/docs/client-sdks/typescript/models/freemodeldailyrequests"
+    },
+    "opencode": {
+      "free_evidence": "Live Zen catalog reports zero for all published model cost dimensions",
+      "api_key_required": true,
+      "api_key_env": "OPENCODE_ZEN_API_KEY",
+      "auth_requirement": "OpenCode Zen API key",
+      "quota_scope": "Account/provider; exact free-model quota scope not published",
+      "published_limit": "Free offers are listed, but no fixed request allowance is published",
+      "reset_window": "Not published",
+      "reset_timezone": "Not published",
+      "on_limit": "Honor Retry-After when present; otherwise back off and fall back to another provider. Do not assume a reset time.",
+      "source_url": "https://opencode.ai/docs/zen/"
+    },
+    "nvidia": {
+      "free_evidence": "NVIDIA Build model page labels the endpoint Free; free access is for prototyping",
+      "api_key_required": true,
+      "api_key_env": "NVIDIA_API_KEY",
+      "auth_requirement": "NVIDIA API key",
+      "quota_scope": "Per model/account; dashboard shows the account-specific limit",
+      "published_limit": "Up to 40 requests/minute for most models; individual limits vary",
+      "reset_window": "Per-minute rate window; model/account exceptions may apply",
+      "reset_timezone": "Not applicable to the published per-minute rate window",
+      "on_limit": "Honor Retry-After when present; otherwise back off for at least 60 seconds and consult the NVIDIA dashboard before retrying.",
+      "source_url": "https://build.nvidia.com/api/runtime/content/help-center-faq.yaml"
+    },
+    "nous": {
+      "free_evidence": "Live model catalog uses a :free model ID or reports zero input/output prices",
+      "api_key_required": false,
+      "auth_requirement": "Hermes/Nous Portal OAuth login (not a provider API key)",
+      "quota_scope": "Nous account/tier; public free-tier quota scope not documented",
+      "published_limit": "No fixed free-tier request allowance published for this endpoint",
+      "reset_window": "Not published",
+      "reset_timezone": "Not published",
+      "on_limit": "Honor Retry-After when present; otherwise back off and wait for provider recovery. Do not assume a reset time.",
+      "source_url": "https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models"
+    },
+    "groq": {
+      "free_evidence": "No free chat model currently passes the catalog's pricing criteria",
+      "api_key_required": true,
+      "api_key_env": "GROQ_API_KEY",
+      "auth_requirement": "Groq API key",
+      "quota_scope": "Account/model; depends on Groq plan",
+      "published_limit": "No $0 chat SKU is currently included in this catalog",
+      "reset_window": "Not applicable until a free model is listed",
+      "reset_timezone": "Not applicable until a free model is listed",
+      "on_limit": "No free catalog model is enabled; recheck official model/pricing documentation on refresh.",
+      "source_url": "https://console.groq.com/docs/models"
+    }
+  }
 }
