@@ -1,7 +1,7 @@
 ## Live-verified free models
 
-Models generated: 2026-12-22T09:39:31.883759+00:00
-Provider policies checked: 2026-12-22T09:39:31.883759+00:00
+Models generated: 2026-12-22T09:51:46.182270+00:00
+Provider policies checked: 2026-12-22T09:51:46.182270+00:00
 
 Only free models that need no API key and passed a live chat probe are included below. Models that require API keys, or OAuth that this workflow cannot use, are excluded. The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. See each linked provider policy for current details.
 
