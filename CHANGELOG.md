@@ -7,8 +7,9 @@
 - Render access/quota policy alongside the daily model catalog and add offline tests for pricing, credentials, rate limits, and reporting.
 - Fail incomplete catalog refreshes before writing output, preserving the last complete snapshot when a provider is unreachable.
 - Refuse model selection/configuration when the checked-in pricing and availability snapshot is older than 36 hours.
-- Restrict the active model catalog to no-API-key candidates that pass a live chat probe; exclude untested Nous OAuth and keyed-provider entries.
-- Select the first verified keyless model by default and remove locked/unverified entries from `/model`.
+- Restrict Kilo to the two requested free Nemotron models; query other supported providers only when their Actions API key is configured, then include only free models that pass a live chat probe.
+- Pass configured provider credentials to model selection, runtime configuration, and `/model`; reject pinned models unless they are currently verified and usable.
+- Prefer Nemotron 3 Ultra, then Nemotron 3.5 Super VL, and keep unverified, unavailable-key, paid, and untested Nous OAuth models out of `/model`.
 
 ## Unreleased — one-turn vault disclosure authorization
 

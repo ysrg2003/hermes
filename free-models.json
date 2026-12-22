@@ -85,62 +85,14 @@
     }
   },
   "counts": {
-    "total": 11,
-    "usable": 11,
-    "free": 11,
+    "total": 2,
+    "usable": 2,
+    "free": 2,
     "by_provider": {
-      "kilocode": 11
+      "kilocode": 2
     }
   },
   "models": [
-    {
-      "provider": "kilocode",
-      "model": "kilo-auto/free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0",
-        "input_cache_read": "0",
-        "input_cache_write": "0",
-        "request": "0",
-        "image": "0",
-        "web_search": "0",
-        "internal_reasoning": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: None",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: None",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
     {
       "provider": "kilocode",
       "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -164,160 +116,7 @@
     },
     {
       "provider": "kilocode",
-      "model": "nvidia/nemotron-3.5-lightning:free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: ",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
       "model": "nvidia/nemotron-3.5-super-vl:free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: None",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "openrouter/free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: None",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "recursive/flint-v1.1:free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: None",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "reflection/beam-contributor",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: ",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "stealth/glyph-cluster",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: ",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "upstage/solar-mini-4-5-free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0",
-        "request": "0",
-        "image": "0",
-        "web_search": "0",
-        "internal_reasoning": "0",
-        "input_cache_read": "0",
-        "input_cache_write": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: OK",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:58:20.572074+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "~recursive/flint-latest:free",
       "source": "kilo",
       "url": "https://kilo.ai/docs/gateway/models-and-providers",
       "free": true,

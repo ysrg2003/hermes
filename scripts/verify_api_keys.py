@@ -160,11 +160,13 @@ def main() -> int:
 
         # A provider key cannot make an unprobed model selectable.
         os.environ["PUBLIC_REPO"] = ""  # skip the external configure script in the unit test
+        previous_openrouter_key = os.environ.pop("OPENROUTER_API_KEY", None)
         catalog = Path(temp.name, "free-models.json")
         catalog.write_text(json.dumps({"models": [
             {
                 "provider": "openrouter", "model": "openrouter/free", "free": True,
-                "requires_key": True, "verified": False, "usable": False,
+                "requires_key": True, "api_key_env": "OPENROUTER_API_KEY",
+                "verified": True, "usable": True,
                 "verification_method": "live chat request",
             },
             {
@@ -186,7 +188,8 @@ def main() -> int:
         assert "key needed" not in group_text, group_text
         assert "kilo-auto/free" in group_text and "openrouter/free" not in group_text, group_text
 
-        # The interactive picker must expose only live-verified keyless entries.
+        # The interactive picker must expose only live-verified entries whose
+        # required credentials are available to this runtime.
         catalog.write_text(json.dumps({"models": [
             {
                 "provider": "kilocode", "model": "kilo-auto/free", "free": True,
@@ -221,6 +224,7 @@ def main() -> int:
         ]}), encoding="utf-8")
         fake_providers = [
             {"slug": "free-kilocode", "name": "free-kilocode", "models": ["kilo-auto/free", "upstage/solar-mini-4-5-free"], "total_models": 2, "is_current": True},
+            {"slug": "free-openrouter", "name": "free-openrouter", "models": ["openrouter/free"], "total_models": 1},
             {"slug": "nous", "name": "Nous", "models": ["upstage/solar-mini-4-5:free"], "total_models": 1},
         ]
         merged = merge_catalog_picker_providers(fake_providers)
@@ -229,6 +233,34 @@ def main() -> int:
         assert set(by_slug) == {"free-kilocode"}, by_slug
         assert by_slug["free-kilocode"]["models"] == ["kilo-auto/free"]
         assert set(by_slug["free-kilocode"]["usable_models"]) == {"kilo-auto/free"}
+
+        # A keyed provider is included only when its API key is configured and
+        # the catalog records a successful live probe.
+        os.environ["OPENROUTER_API_KEY"] = "test-key"
+        catalog.write_text(json.dumps({"models": [
+            {
+                "provider": "kilocode", "model": "kilo-auto/free", "free": True,
+                "requires_key": False, "verified": True, "usable": True,
+                "verification_method": "live chat request",
+            },
+            {
+                "provider": "openrouter", "model": "openrouter/free", "free": True,
+                "requires_key": True, "api_key_env": "OPENROUTER_API_KEY",
+                "verified": True, "usable": True,
+                "verification_method": "live chat request",
+            },
+        ]}), encoding="utf-8")
+        groups = provider_groups()
+        group_text = chr(10).join(format_provider_groups(groups, "free-kilocode"))
+        assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
+        merged = merge_catalog_picker_providers(fake_providers)
+        by_slug = {p["slug"]: p for p in merged}
+        assert set(by_slug) == {"free-kilocode", "free-openrouter"}, by_slug
+        assert by_slug["free-openrouter"]["models"] == ["openrouter/free"]
+        if previous_openrouter_key is None:
+            os.environ.pop("OPENROUTER_API_KEY", None)
+        else:
+            os.environ["OPENROUTER_API_KEY"] = previous_openrouter_key
 
         secret_tools = {
             "vault_set", "vault_list", "vault_get", "vault_remove", "vault_bind_env",
@@ -279,7 +311,7 @@ def main() -> int:
             entry = tool_registry.get_entry(tool_name)
             assert entry is not None, f"agent tool missing: {tool_name}"
             assert entry.toolset == "secrets", f"agent tool uses wrong toolset: {tool_name}"
-        print("API key chat command OK (store/list/remove, vault, verified keyless catalog filtering, tools, no echo)")
+        print("API key chat command OK (store/list/remove, vault, verified credential-aware catalog filtering, tools, no echo)")
         return 0
     finally:
         if old_home is None:

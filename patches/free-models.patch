@@ -25,12 +25,8 @@ index 99f75a4e..b3fd38d1 100644
 +        async def _guarded_model_selected(chat_id: str, model_id: str, provider_slug: str) -> str:
 +            row = next((p for p in providers if str(p.get("slug") or "") == provider_slug), None)
 +            usable = {str(m) for m in (row.get("usable_models") or [])} if row else set()
-+            if row and usable and model_id not in usable:
-+                provider = provider_slug[5:] if provider_slug.startswith("free-") else provider_slug
-+                return (
-+                    f"هذا الموديل مجاني، لكن المزود {provider} يحتاج مفتاحًا للعمل. "
-+                    f"استخدم /key {provider} ثم /model ليظهر في الاختيار."
-+                )
++            if not row or model_id not in usable:
++                return "هذا النموذج غير موجود في الفهرس المجاني المتحقق حاليًا. حدّث قائمة النماذج ثم حاول مجددًا."
 +            return await on_model_selected(chat_id, model_id, provider_slug)
 +
          from gateway.approval_actor import opener_authority
@@ -50,7 +46,7 @@ index 99f75a4e..b3fd38d1 100644
          )
          adapter = self._delivery_adapter_for(ctx.source)
 +
-+        # Build provider grouping from the same verified keyless catalog as the picker.
++        # Build provider grouping from the same verified catalog as the picker.
 +        # Telegram/Discord/etc. render this text, then optionally the picker.
 +        group_lines: list[str] = []
 +        try:  # off-loop: catalog reads are disk/cache reads (#41289)
@@ -60,7 +56,7 @@ index 99f75a4e..b3fd38d1 100644
 +                group_lines.append("Free models by provider (live catalog, refreshed daily):")
 +                group_lines.extend(format_provider_groups(groups, display_provider))
 +                group_lines.append("")
-+                group_lines.append("Only free models that passed a live chat check without an API key appear in the picker.")
++                group_lines.append("Only free models that passed a live chat check with their configured credentials appear in the picker.")
 +        except Exception:
 +            group_lines = []
 +
@@ -108,7 +104,7 @@ index 00000000..ed963a9c
 +
 +The catalog is regenerated daily by scripts/free_models.py.  /model must never
 +show a paid or unverified model: filter every provider row down to the free,
-+usable entries in the catalog before rendering or picking.
++live-verified entries whose required credentials are available before rendering or picking.
 +"""
 +from __future__ import annotations
 +
@@ -145,10 +141,10 @@ index 00000000..ed963a9c
 +    for item in catalog.get("models") or []:
 +        if (
 +            not item.get("free")
-+            or item.get("requires_key")
 +            or not item.get("verified")
 +            or not item.get("usable")
 +            or item.get("verification_method") != "live chat request"
++            or (item.get("requires_key") and not os.environ.get(str(item.get("api_key_env") or "")))
 +        ):
 +            continue
 +        model = str(item.get("model") or "").strip()
@@ -158,7 +154,7 @@ index 00000000..ed963a9c
 +
 +
 +def filter_provider_rows(rows: list[dict[str, Any]], *, usable_only: bool = True) -> list[dict[str, Any]]:
-+    """Keep only live-verified free models that need no API key."""
++    """Keep only live-verified free models with their required credentials."""
 +    allowed = free_model_ids(usable_only=usable_only)
 +    if not allowed:
 +        # No verified catalog: show nothing rather than silently exposing paid models.
@@ -188,8 +184,8 @@ index 00000000..ed963a9c
 +    """Group free catalog entries that passed live chat verification.
 +
 +    The catalog is intentionally restricted to free models that passed live
-+    inference without an API key. Unverified, OAuth-only, and keyed models are
-+    omitted rather than shown as locked choices.
++    inference using the credentials configured for this runtime. Unverified,
++    OAuth-only, and unavailable-key models are omitted rather than shown as locked choices.
 +    """
 +    catalog = load_catalog()
 +    if not catalog:
@@ -198,10 +194,10 @@ index 00000000..ed963a9c
 +    for item in catalog.get("models") or []:
 +        if (
 +            not item.get("free")
-+            or item.get("requires_key")
 +            or not item.get("verified")
 +            or not item.get("usable")
 +            or item.get("verification_method") != "live chat request"
++            or (item.get("requires_key") and not os.environ.get(str(item.get("api_key_env") or "")))
 +        ):
 +            continue
 +        provider = str(item.get("provider") or "").strip()
@@ -263,10 +259,10 @@ index 00000000..ed963a9c
 +
 +
 +def merge_catalog_picker_providers(providers: list[dict[str, Any]]) -> list[dict[str, Any]]:
-+    Add live-verified, keyless free catalog providers to the interactive picker.
++    """Add live-verified free catalog providers whose credentials are available.
 +
 +    Rows are restricted to providers with a successful live inference probe and
-+    no API-key requirement, so the picker never presents locked or untested models.
++    available credentials, so the picker never presents locked or untested models.
 +    """
 +    catalog = load_catalog()
 +    if not catalog:
@@ -286,12 +282,12 @@ index 00000000..ed963a9c
 +        if row is None:
 +            row = {
 +                "slug": f"free-{provider}",
-+                "name": f"{group.get('label') or provider} (key needed)" if not usable_set else (group.get("label") or provider),
++                "name": group.get("label") or provider,
 +                "models": models,
 +                "total_models": len(models),
 +                "is_user_defined": True,
 +                "usable_models": usable,
-+                "needs_key": not usable_set,
++                "needs_key": False,
 +                "is_current": False,
 +            }
 +            out.append(row)
@@ -299,13 +295,8 @@ index 00000000..ed963a9c
 +            row["models"] = models
 +            row["total_models"] = len(models)
 +            row["usable_models"] = usable
-+            row["needs_key"] = not usable_set
-+            name = str(row.get("name") or group.get("label") or provider)
-+            if usable_set:
-+                name = name.replace(" (key needed)", "").strip()
-+            elif "key needed" not in name.lower():
-+                name = f"{name} (key needed)"
-+            row["name"] = name
++            row["needs_key"] = False
++            row["name"] = group.get("label") or row.get("name") or provider
 +    return out
 diff --git a/hermes_cli/model_switch_providers.py b/hermes_cli/model_switch_providers.py
 index 4f150121..9a9f040f 100644

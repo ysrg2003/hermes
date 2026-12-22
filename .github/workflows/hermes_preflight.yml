@@ -44,7 +44,7 @@ jobs:
           print("playwright chromium ready")
           PY
 
-      - name: Select live-verified keyless model
+      - name: Select live-verified free model
         run: |
           set -euo pipefail
           SELECTOR="$(python3 scripts/free_model.py)"
@@ -61,10 +61,14 @@ jobs:
           catalog = json.loads(Path("free-models.json").read_text(encoding="utf-8"))
           model = next(row for row in catalog["models"] if row["model"] == os.environ["MODEL"])
           assert os.environ["PROVIDER"] == "free-kilocode"
+          assert os.environ["MODEL"] in {
+              "nvidia/nemotron-3-ultra-550b-a55b:free",
+              "nvidia/nemotron-3.5-super-vl:free",
+          }
           assert model["free"] and model["verified"] and model["usable"]
           assert not model["requires_key"]
           assert model["verification_method"] == "live chat request"
-          print("live-verified keyless model selection ok")
+          print("live-verified Kilo Nemotron model selection ok")
           PY
 
       - name: Check state repo

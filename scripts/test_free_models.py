@@ -76,7 +76,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                 self.assertEqual(free_model.main(), 1)
             self.assertIn("maximum 36", stderr.getvalue())
 
-    def test_model_selector_chooses_only_a_live_tested_keyless_model(self):
+    def test_model_selector_chooses_only_live_tested_models_with_credentials(self):
         import contextlib
         import io
 
@@ -99,11 +99,12 @@ class FreeModelPolicyTests(unittest.TestCase):
                     "usable": True,
                     "verified": True,
                     "requires_key": True,
+                    "api_key_env": "OPENROUTER_API_KEY",
                     "verification_method": "live chat request",
                 },
                 {
                     "provider": "kilocode",
-                    "model": "kilo-auto/free",
+                    "model": "nvidia/nemotron-3.5-super-vl:free",
                     "free": True,
                     "usable": True,
                     "verified": True,
@@ -112,7 +113,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                 },
                 {
                     "provider": "kilocode",
-                    "model": "upstage/solar-mini-4-5-free",
+                    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
                     "free": True,
                     "usable": True,
                     "verified": True,
@@ -125,12 +126,32 @@ class FreeModelPolicyTests(unittest.TestCase):
             path = Path(temp_dir, "catalog.json")
             path.write_text(json.dumps(catalog), encoding="utf-8")
             stdout = io.StringIO()
-            with mock.patch.object(free_model, "CATALOG", path), contextlib.redirect_stdout(stdout):
+            with (
+                mock.patch.object(free_model, "CATALOG", path),
+                mock.patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}),
+                contextlib.redirect_stdout(stdout),
+            ):
                 self.assertEqual(free_model.main(), 0)
-        self.assertEqual(json.loads(stdout.getvalue()), {
-            "provider": "free-kilocode",
-            "model": "upstage/solar-mini-4-5-free",
-        })
+            self.assertEqual(json.loads(stdout.getvalue()), {
+                "provider": "free-kilocode",
+                "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+            })
+            stderr = io.StringIO()
+            with (
+                mock.patch.object(free_model, "CATALOG", path),
+                mock.patch.dict("os.environ", {}, clear=True),
+                contextlib.redirect_stderr(stderr),
+            ):
+                self.assertEqual(free_model.main(["--model", "needs-key"]), 2)
+            self.assertIn("configured credentials", stderr.getvalue())
+            stdout = io.StringIO()
+            with (
+                mock.patch.object(free_model, "CATALOG", path),
+                mock.patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}),
+                contextlib.redirect_stdout(stdout),
+            ):
+                self.assertEqual(free_model.main(["--model", "needs-key"]), 0)
+            self.assertEqual(json.loads(stdout.getvalue())["provider"], "free-openrouter")
 
     def test_incomplete_refresh_preserves_existing_catalog(self):
         catalog = {
@@ -154,11 +175,34 @@ class FreeModelPolicyTests(unittest.TestCase):
             "supported_parameters": ["tools"],
         }
         kilo_rows = [
-            {"id": "bad/free", "isFree": True, "pricing": {"prompt": "0.01"}, **text_model},
-            {"id": "good/free", "isFree": True, "pricing": {"prompt": "0", "completion": "0"}, **text_model},
+            {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "isFree": True, "pricing": {"prompt": "0.01"}, **text_model},
+            {"id": "nvidia/nemotron-3.5-super-vl:free", "isFree": True, "pricing": {"prompt": "0", "completion": "0"}, **text_model},
+            {"id": "liquid/lfm-3-1.7b:free", "isFree": True, "pricing": {"prompt": "0", "completion": "0"}, **text_model},
         ]
         with mock.patch.object(free_models, "_json", return_value={"data": kilo_rows}):
-            self.assertEqual([m["model"] for m in free_models._kilo_models()], ["good/free"])
+            self.assertEqual(
+                [m["model"] for m in free_models._kilo_models()],
+                ["nvidia/nemotron-3.5-super-vl:free"],
+            )
+
+    def test_kilo_allowlist_contains_only_the_two_requested_free_models(self):
+        text_model = {
+            "architecture": {"output_modalities": ["text"]},
+            "supported_parameters": ["tools"],
+        }
+        kilo_rows = [
+            {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "isFree": True, "pricing": {"prompt": "0", "completion": "0"}, **text_model},
+            {"id": "nvidia/nemotron-3.5-super-vl:free", "isFree": True, "pricing": {"prompt": "0", "completion": "0"}, **text_model},
+            {"id": "liquid/lfm-3-1.7b:free", "isFree": True, "pricing": {"prompt": "0", "completion": "0"}, **text_model},
+        ]
+        with mock.patch.object(free_models, "_json", return_value={"data": kilo_rows}):
+            self.assertEqual(
+                {m["model"] for m in free_models._kilo_models()},
+                {
+                    "nvidia/nemotron-3-ultra-550b-a55b:free",
+                    "nvidia/nemotron-3.5-super-vl:free",
+                },
+            )
 
         nous_rows = [
             {"id": "paid:free", "pricing": {"prompt": "0", "completion": "0.01"}, **text_model},
@@ -182,7 +226,7 @@ class FreeModelPolicyTests(unittest.TestCase):
     def test_catalog_attaches_access_policy_to_each_model(self):
         sample = {
             "provider": "kilocode",
-            "model": "example/free",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
             "free": True,
             "tools": True,
             "requires_key": False,
@@ -196,7 +240,7 @@ class FreeModelPolicyTests(unittest.TestCase):
             mock.patch.object(free_models, "_nous_models") as nous,
             mock.patch.object(free_models, "_verify", return_value=(True, "chat ok")),
         ):
-            catalog = free_models.build()
+            catalog = free_models.build({})
         for loader in (openrouter, opencode, nvidia, groq, nous):
             loader.assert_not_called()
         self.assertEqual(catalog["counts"]["total"], 1)
@@ -207,6 +251,33 @@ class FreeModelPolicyTests(unittest.TestCase):
         self.assertFalse(model["requires_key"])
         self.assertTrue(model["usable"])
         self.assertTrue(model["verified"])
+
+    def test_keyed_provider_models_require_key_and_live_probe(self):
+        sample = {
+            "provider": "openrouter",
+            "model": "example/free",
+            "free": True,
+            "tools": True,
+            "requires_key": True,
+        }
+        with (
+            mock.patch.object(free_models, "_kilo_models", return_value=[]),
+            mock.patch.object(free_models, "_openrouter_models", return_value=[sample.copy()]) as openrouter,
+            mock.patch.object(free_models, "_opencode_models") as opencode,
+            mock.patch.object(free_models, "_nvidia_models") as nvidia,
+            mock.patch.object(free_models, "_verify", return_value=(True, "chat ok")),
+        ):
+            without_key = free_models.build({})
+            openrouter.assert_not_called()
+            with_key = free_models.build({"OPENROUTER_API_KEY": "test-key"})
+        self.assertEqual(without_key["models"], [])
+        self.assertEqual(len(with_key["models"]), 1)
+        model = with_key["models"][0]
+        self.assertEqual(model["api_key_env"], "OPENROUTER_API_KEY")
+        self.assertTrue(model["requires_key"])
+        self.assertTrue(model["usable"])
+        opencode.assert_not_called()
+        nvidia.assert_not_called()
 
     def test_report_lists_policies_and_only_live_verified_models(self):
         catalog = {
@@ -239,7 +310,7 @@ class FreeModelPolicyTests(unittest.TestCase):
         report = render_free_catalog.render(catalog)
         self.assertIn("UTC midnight", report)
         self.assertIn("OpenRouter API key", report)
-        self.assertIn("### Live-verified models without an API key", report)
+        self.assertIn("### Live-verified free models", report)
         self.assertNotIn("### Not usable now", report)
         self.assertIn("example/free", report)
         self.assertNotIn("unverified-keyed", report)

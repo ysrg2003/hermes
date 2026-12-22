@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Apply the live-verified, API-key-free catalog to Hermes config.
+"""Apply the live-verified free catalog to Hermes config.
 
-Only models that passed a live chat probe without requiring an API key become
-selectable. Keyed or OAuth-only models are omitted from this deployment catalog.
+Only models that passed a live chat probe with their required credentials become
+selectable. Keyed providers without configured keys and OAuth-only models are omitted.
 """
 from __future__ import annotations
 
@@ -80,10 +80,10 @@ def main() -> int:
         print(f"catalog error: {exc}", file=sys.stderr)
         return 1
     models_by_provider: dict[str, list[str]] = {}
-    from free_models import is_live_keyless_model
+    from free_models import has_model_credentials, is_live_verified_free_model
 
     for item in catalog.get("models") or []:
-        if not is_live_keyless_model(item):
+        if not is_live_verified_free_model(item) or not has_model_credentials(item, os.environ):
             continue
         provider = str(item.get("provider") or "")
         model = str(item.get("model") or "").strip()

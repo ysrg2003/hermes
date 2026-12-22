@@ -6,13 +6,13 @@ import argparse
 import json
 from pathlib import Path
 
-from free_models import is_live_keyless_model
+from free_models import is_live_verified_free_model
 
 
 def render(catalog: dict) -> str:
     models = [
         model for model in catalog.get("models") or []
-        if is_live_keyless_model(model)
+        if is_live_verified_free_model(model)
     ]
     lines = [
         "## Live-verified free models",
@@ -20,8 +20,9 @@ def render(catalog: dict) -> str:
         f"Models generated: {catalog['generated_at']}",
         f"Provider policies checked: {catalog.get('policy_checked_at', 'unknown')}",
         "",
-        "Only free models that need no API key and passed a live chat probe are included below. "
-        "Models that require API keys, or OAuth that this workflow cannot use, are excluded. "
+        "Only models that are free and passed a live chat probe with configured credentials are included below. "
+        "Kilo is restricted to Nemotron 3 Ultra (free) and Nemotron 3.5 Super VL (free). "
+        "Keyed-provider models are omitted until their key is configured; Nous OAuth is not probed here. "
         "The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. "
         "See each linked provider policy for current details.",
         "",
@@ -44,7 +45,7 @@ def render(catalog: dict) -> str:
 
     lines.extend([
         "",
-        f"- Live-verified models without an API key: {len(models)}",
+        f"- Live-verified free models: {len(models)}",
         "",
         "| Provider | Live-verified models |",
         "| --- | ---: |",
@@ -56,13 +57,13 @@ def render(catalog: dict) -> str:
     for provider in sorted(by_provider):
         lines.append(f"| {provider} | {by_provider[provider]} |")
 
-    lines.extend(["", "### Live-verified models without an API key", ""])
+    lines.extend(["", "### Live-verified free models", ""])
     if models:
         for model in models:
             lines.append(
                 f"- `{model['provider']}/{model['model']}` — "
                 f"{model.get('verification', '')[:160]} "
-                f"(verification: {model.get('verification_method', 'unknown')})"
+                f"(API key required: {'yes' if model.get('requires_key') else 'no'})"
             )
     else:
         lines.append("- none")

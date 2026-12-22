@@ -45,8 +45,12 @@ The public repo contains no secrets. Secrets are GitHub Actions secrets:
 | Secret | Purpose |
 | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token from BotFather |
-| `NOUS_PORTAL_API_KEY` | Optional auth for the standalone legacy runner or separate manual Nous use; the active gateway uses an anonymous, live-verified Kilo model |
+| `NOUS_PORTAL_API_KEY` | Optional auth for the standalone legacy runner or separate manual Nous use; Nous OAuth is not part of the active catalog |
 | `STATE_REPO_TOKEN` | Fine-grained PAT with read/write access only to `ysrg2003/hermes-state` |
+| `OPENROUTER_API_KEY` | Optional; enables daily discovery/probing and runtime use of free OpenRouter models |
+| `OPENCODE_ZEN_API_KEY` | Optional; enables daily discovery/probing and runtime use of free OpenCode Zen models |
+| `NVIDIA_API_KEY` | Optional; enables daily discovery/probing and runtime use of free NVIDIA models |
+| `GROQ_API_KEY` | Optional; reserved for future free-model listings; no Groq model currently qualifies |
 
 Set the repository Actions variable `ALLOWED_CHAT_ID` to the numeric Telegram chat ID allowed to use the active gateway. The current workflow requires this variable and writes it to Hermes' `TELEGRAM_ALLOWED_USERS` setting; messages from other chats are ignored. `config/allowed_chat_id` is read by the standalone legacy runner, not used as a fallback by the active workflow.
 
@@ -62,7 +66,7 @@ See `CHANGELOG.md` for details.
 
 ## Free models
 
-A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) checks anonymous Kilo chat models and keeps only models that pass a live inference probe without an API key. Models requiring API keys are deliberately omitted, even if a key happens to be available elsewhere; Nous is also omitted because the workflow has no Portal OAuth session to test inference. Provider credential and quota/reset policies remain documented below for reference. Positive published price dimensions disqualify entries, and HTTP 429 responses preserve `Retry-After`/`x-should-retry`. An incomplete refresh fails without replacing the last complete catalog; model selection/configuration also fail closed when it is more than 36 hours old.
+A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) checks exactly two Kilo offers—Nemotron 3 Ultra and Nemotron 3.5 Super VL—and keeps either only when the listing is still free and a live inference probe succeeds. It also checks OpenRouter, OpenCode Zen, and NVIDIA only when their corresponding repository Actions secret is configured; those models must be free and pass a live probe using that key. Each configured repository secret is passed to both the catalog-refresh and Hermes runtime workflows, so verified models can be used at runtime. Nous is omitted because catalog refresh has no Portal OAuth session. Positive published price dimensions disqualify entries, and HTTP 429 responses preserve `Retry-After`/`x-should-retry`. An incomplete refresh fails without replacing the last complete catalog; model selection/configuration also fail closed when it is more than 36 hours old.
 
 Credential and quota rules are provider-level unless the live model page/account dashboard says otherwise:
 
@@ -75,11 +79,11 @@ Credential and quota rules are provider-level unless the live model page/account
 | Hermes/Nous | No provider API key; Hermes/Nous Portal OAuth is required at runtime | A fixed free-tier request allowance/reset is not published for this endpoint. Honor `Retry-After`; otherwise back off rather than inventing a reset time. |
 | Groq | Would require `GROQ_API_KEY` | No free chat model currently qualifies for this catalog. |
 
-The catalog is a timestamped snapshot, not a guarantee of uninterrupted service: providers can change pricing, availability, and quotas, and a live-verified model can later be rate-limited. `/model` and the default selector include only models that passed the live chat probe without an API key. The active workflow chooses the first such model (currently Kilo); it does not automatically retry another model after a later 429. Respect `Retry-After` and the provider guidance above. The generated `free-model-catalog.md` report shows model and policy timestamps. Sources: [Kilo usage/billing](https://kilo.ai/docs/gateway/usage-and-billing), [Kilo models](https://kilo.ai/docs/gateway/models-and-providers), [OpenRouter FAQ](https://openrouter.ai/docs/faq), [OpenCode Zen](https://opencode.ai/docs/zen/), [NVIDIA Build FAQ](https://build.nvidia.com/api/runtime/content/help-center-faq.yaml), and [Hermes model setup](https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models).
+The catalog is a timestamped snapshot, not a guarantee of uninterrupted service: providers can change pricing, availability, and quotas, and a live-verified model can later be rate-limited. `/model` and the default selector include only models that are free, passed the live chat probe, and have their configured credentials available. Kilo is restricted to the two named Nemotron offers; other Kilo catalog entries are never surfaced. The active workflow prefers Nemotron 3 Ultra, then Nemotron 3.5 Super VL, followed by verified models from keyed providers in the documented order. It does not automatically retry another model after a later 429. Respect `Retry-After` and the provider guidance above. The generated `free-model-catalog.md` report shows model and policy timestamps. Sources: [Kilo usage/billing](https://kilo.ai/docs/gateway/usage-and-billing), [Kilo models](https://kilo.ai/docs/gateway/models-and-providers), [OpenRouter FAQ](https://openrouter.ai/docs/faq), [OpenCode Zen](https://opencode.ai/docs/zen/), [NVIDIA Build FAQ](https://build.nvidia.com/api/runtime/content/help-center-faq.yaml), and [Hermes model setup](https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models).
 
-`/model` lists only catalog models that passed the live chat probe without requiring an API key. The active selector currently chooses from Kilo's anonymous free models; keyed providers and Nous OAuth are intentionally absent until their inference can be verified under the keyless-only policy. `/key` still securely stores provider credentials, but adding a key does not make an untested model selectable.
+`/model` lists only free catalog models that passed the live chat probe and whose required Actions credentials are present in the running workflow. Kilo's two Nemotron models need no key. To enable OpenRouter, OpenCode Zen, or NVIDIA models, add the matching Actions secret above; the daily catalog job then lists and probes that provider's candidates, and the Hermes workflow receives the same secret. A key stored only with `/key` or in the encrypted vault is not automatically exposed to GitHub Actions and does not make an untested model selectable.
 
-Other providers' published access and quota policies are listed for reference, but their models are not part of the active keyless catalog.
+Other providers' access and quota policies are listed for reference; their models are included only after configuring their Actions secret and passing the free-price and live-probe checks.
 
 ### Using saved credentials in chat
 
@@ -113,7 +117,7 @@ The browser vault (`hermes vault add`) is different: it only accepts `--kind log
    - add that number as the `ALLOWED_CHAT_ID` repository variable under Settings -> Secrets and variables -> Actions -> Variables.
    Do not configure a Telegram webhook; the Hermes Telegram gateway uses polling.
 
-6. No model-provider key is required for the active free model. The scheduled catalog checks anonymous Kilo models with live chat probes and selects the first one that passes. Nous OAuth login remains available for separate/manual Hermes use but is not part of the active model catalog.
+6. No model-provider key is required for Kilo's Nemotron 3 Ultra and Nemotron 3.5 Super VL offers. To enable models from OpenRouter, OpenCode Zen, or NVIDIA, add the corresponding optional Actions secret; the catalog refresh verifies free pricing and makes a live inference request, and the active workflow passes the key to Hermes. Nous OAuth login remains available for separate/manual Hermes use but is not part of the active model catalog.
 
 7. Commit this repository and push it to GitHub. Then go to Actions -> Hermes Agent -> Run workflow. The first run creates the Hermes config and state; later runs restore them.
 
@@ -140,7 +144,7 @@ The browser vault (`hermes vault add`) is different: it only accepts `--kind log
 
 ## Changing the model or provider
 
-By default, the active workflow prefers `upstage/solar-mini-4-5-free` when it passes the live probe, then falls back to another tested keyless Kilo model. Set the `pin_model` input only to a model in the current keyless catalog; the provider is set to `free-kilocode`. The legacy runner has separate `MODEL` and `PROVIDER` environment variables in `scripts/run_agent.py` and still uses its own Nous authentication flow.
+By default, the active workflow prefers `nvidia/nemotron-3-ultra-550b-a55b:free`, then `nvidia/nemotron-3.5-super-vl:free`, followed by other currently verified free models whose credentials are available. Set the `pin_model` input only to an exact model ID present in the current catalog; the selector resolves its provider and verifies required credentials before configuring Hermes. The legacy runner has separate `MODEL` and `PROVIDER` environment variables in `scripts/run_agent.py` and still uses its own Nous authentication flow.
 
 ## Updating Hermes
 

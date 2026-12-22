@@ -68,14 +68,17 @@ def main() -> int:
         if m.get("free")
         and m.get("usable")
         and m.get("verified")
-        and not m.get("requires_key")
         and m.get("verification_method") == "live chat request"
+        and (
+            not m.get("requires_key")
+            or os.environ.get(str(m.get("api_key_env") or ""))
+        )
     }
     print("usable free models:", len(usable))
     print("custom providers:", [(p.get("name"), len(p.get("models") or {})) for p in custom if isinstance(p, dict)])
     rows = list_picker_providers(
         current_provider="free-kilocode",
-        current_model="upstage/solar-mini-4-5-free",
+        current_model=next(iter(usable), ""),
         custom_providers=custom,
         excluded_providers=excluded,
     )

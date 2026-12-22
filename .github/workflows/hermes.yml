@@ -16,7 +16,7 @@ on:
         required: false
         default: "false"
       pin_model:
-        description: "Pinned model id from the live-verified keyless catalog (leave empty for auto-selection)"
+        description: "Pinned model id from the live-verified free catalog (leave empty for auto-selection)"
         required: false
         default: ""
       state_save_seconds:
@@ -40,7 +40,6 @@ env:
   HERMES_HOME: ${{ github.workspace }}/.hermes
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/state
-  PROVIDER: free-kilocode
   # Pin the Hermes version so the install cache is stable and the build is reproducible.
   # Bump this deliberately when you want a newer upstream release.
   HERMES_COMMIT: "98bed1c3bc8191beb32c3b0373f823d86ed593e3"
@@ -232,6 +231,11 @@ jobs:
           hermes config get browser.user_data_dir
 
       - name: Configure free catalog
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
           python3 -m pip install --quiet ruamel.yaml
@@ -239,6 +243,11 @@ jobs:
           python3 scripts/configure_free_catalog.py             --catalog "$GITHUB_WORKSPACE/free-models.json"             --config "$HERMES_HOME/config.yaml"
 
       - name: Verify free /model catalog
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
           unset VERIFY_FREE_UNIT
@@ -246,16 +255,20 @@ jobs:
 
       - name: Pick free model
         id: model
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
           if [ -n "${PIN_MODEL:-}" ]; then
-            MODEL="$PIN_MODEL"
-            PROVIDER="$PROVIDER"
+            SELECTOR=$(python3 scripts/free_model.py --model "$PIN_MODEL")
           else
             SELECTOR=$(python3 scripts/free_model.py)
-            PROVIDER=$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provider"])')
-            MODEL=$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["model"])')
           fi
+          PROVIDER=$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provider"])')
+          MODEL=$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["model"])')
           echo "provider=$PROVIDER" >> "$GITHUB_OUTPUT"
           echo "model=$MODEL" >> "$GITHUB_OUTPUT"
           hermes config set model.provider "$PROVIDER"
@@ -296,6 +309,10 @@ jobs:
       - name: Run Hermes gateway
         env:
           STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
           python3 scripts/gateway_loop.py
