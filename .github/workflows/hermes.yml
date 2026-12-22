@@ -155,7 +155,6 @@ jobs:
           rm -f "$SOURCE_DIR/gateway/slash_commands_keys.py" "$SOURCE_DIR/gateway/slash_commands_vault.py" "$SOURCE_DIR/gateway/secrets_vault.py" "$SOURCE_DIR/hermes_cli/free_models.py" "$SOURCE_DIR/tools/secrets_tools.py"
           git -C "$SOURCE_DIR" apply --recount "$PATCH"
           git -C "$SOURCE_DIR" apply --recount "$API_PATCH"
-          git -C "$SOURCE_DIR" apply --recount "$PRE_PATCH"
           cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
           export VERIFY_FREE_UNIT=1
           hermes --run-module verify_free_catalog
