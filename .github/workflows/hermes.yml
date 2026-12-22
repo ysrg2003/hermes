@@ -302,15 +302,8 @@ jobs:
           set -euo pipefail
           if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then echo "missing TELEGRAM_BOT_TOKEN"; exit 1; fi
           if [ -z "${ALLOWED_CHAT_ID:-}" ]; then echo "missing ALLOWED_CHAT_ID"; exit 1; fi
-          python3 - <<'PY'
-          import os
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, str(Path(os.environ["HERMES_HOME"]) / "hermes-agent"))
-          from hermes_cli.config import save_env_value_secure
-          save_env_value_secure("TELEGRAM_BOT_TOKEN", os.environ["TELEGRAM_BOT_TOKEN"])
-          save_env_value_secure("TELEGRAM_ALLOWED_USERS", os.environ["ALLOWED_CHAT_ID"])
-          PY
+          cp scripts/configure_telegram.py "$HERMES_HOME/hermes-agent/configure_telegram.py"
+          hermes --run-module configure_telegram
           chmod 600 "$HERMES_HOME/.env"
 
       - name: Verify Telegram bot identity
