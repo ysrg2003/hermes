@@ -139,12 +139,11 @@ def main() -> int:
 
         # Pending vault collection must not swallow /vault commands; /vault cancel clears it.
         pending_event = _Event("/vault set pending_test")
-        pending_source = pending_event.source
-        pending_reply = GatewayVaultCommandsMixin._hm_pending_vault_reply.__get__(runner, GatewayVaultCommandsMixin)
-        first = _run(pending_reply(pending_event, pending_source))
+        first = _run(vault_handle(pending_event))
         assert "الرسالة التالية" in first, first
+        vault_pending = GatewayVaultCommandsMixin._hm_pending_vault_reply.__get__(runner, GatewayVaultCommandsMixin)
         cancel = _Event("/vault cancel")
-        assert _run(pending_reply(cancel, cancel.source)) is None, "pending /vault cancel was swallowed"
+        assert _run(vault_pending(cancel, cancel.source)) is None, "pending /vault cancel was swallowed"
 
         # A key added in chat should also unlock the provider in the local catalog.
         os.environ["PUBLIC_REPO"] = ""  # skip the external configure script in the unit test
