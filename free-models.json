@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-22T10:17:05.396124+00:00",
+  "generated_at": "2026-12-22T10:44:15.549865+00:00",
   "sources": {
     "kilo": "https://ai-gateway.kilo.ai/api/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
     "opencode": "https://opencode.ai/zen/v1/models",
-    "nvidia": "https://build.nvidia.com/models?filters=nimType%3Anim_type_preview&page=1",
-    "groq": "https://console.groq.com/docs/models",
+    "google": "https://generativelanguage.googleapis.com/v1beta/models",
+    "cloudflare": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/models/search",
     "nous": "https://inference-api.nousresearch.com/v1/models"
   },
   "errors": {},
-  "policy_checked_at": "2026-12-22T10:17:05.396124+00:00",
+  "policy_checked_at": "2026-12-22T10:44:15.549865+00:00",
   "provider_policies": {
     "kilocode": {
       "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
@@ -48,17 +48,33 @@
       "on_limit": "Honor Retry-After when present; otherwise back off and fall back to another provider. Do not assume a reset time.",
       "source_url": "https://opencode.ai/docs/zen/"
     },
-    "nvidia": {
-      "free_evidence": "NVIDIA Build model page labels the endpoint Free; free access is for prototyping",
+    "google": {
+      "free_evidence": "Google AI Studio model pages mark selected Gemini models Free of charge on the free tier",
       "api_key_required": true,
-      "api_key_env": "NVIDIA_API_KEY",
-      "auth_requirement": "NVIDIA API key",
-      "quota_scope": "Per model/account; dashboard shows the account-specific limit",
-      "published_limit": "Up to 40 requests/minute for most models; individual limits vary",
-      "reset_window": "Per-minute rate window; model/account exceptions may apply",
-      "reset_timezone": "Not applicable to the published per-minute rate window",
-      "on_limit": "Honor Retry-After when present; otherwise back off for at least 60 seconds and consult the NVIDIA dashboard before retrying.",
-      "source_url": "https://build.nvidia.com/api/runtime/content/help-center-faq.yaml"
+      "api_key_env": "GEMINI_API_KEY",
+      "auth_requirement": "Google AI Studio Gemini API key",
+      "quota_scope": "Per Google Cloud project and model; quotas vary by model and account tier",
+      "published_limit": "Consult the current Google AI Studio rate-limit page; no single provider-wide allowance",
+      "reset_window": "Model-specific rate limits; do not assume a universal reset interval",
+      "reset_timezone": "Not published as a provider-wide window",
+      "on_limit": "Honor Retry-After when present; otherwise back off and check the AI Studio project quota. Do not retry in a tight loop.",
+      "source_url": "https://aistudio.google.com/docs/pricing",
+      "quota_source_url": "https://ai.google.dev/gemini-api/docs/rate-limits"
+    },
+    "cloudflare": {
+      "free_evidence": "Shared 10,000-Neuron/day allowance; only explicit free/non-paid metadata is accepted. Paid/premium IDs or markers and unknown eligibility are excluded; the search API may not expose eligibility for every model.",
+      "api_key_required": true,
+      "api_key_env": "CLOUDFLARE_API_TOKEN",
+      "auth_requirement": "Cloudflare API token with Workers AI Read and Edit permissions, plus the account ID repository variable",
+      "quota_scope": "Shared across Workers AI models per account",
+      "published_limit": "10,000 Neurons/day at no charge; further usage on Workers Paid costs $0.011 per 1,000 Neurons",
+      "reset_window": "Daily",
+      "reset_timezone": "UTC midnight",
+      "on_limit": "Workers Free requests fail after the daily allowance is exhausted; wait until 00:00 UTC. Workers Paid bills usage above the allowance at $0.011 per 1,000 Neurons.",
+      "source_url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+      "quota_source_url": "https://developers.cloudflare.com/workers-ai/get-started/rest-api/",
+      "compatibility_source_url": "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+      "model_api_source_url": "https://developers.cloudflare.com/api/typescript/resources/ai/subresources/models/methods/list/"
     },
     "nous": {
       "free_evidence": "Live model catalog uses a :free model ID or reports zero input/output prices",
@@ -70,26 +86,14 @@
       "reset_timezone": "Not published",
       "on_limit": "Honor Retry-After when present; otherwise back off and wait for provider recovery. Do not assume a reset time.",
       "source_url": "https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models"
-    },
-    "groq": {
-      "free_evidence": "No free chat model currently passes the catalog's pricing criteria",
-      "api_key_required": true,
-      "api_key_env": "GROQ_API_KEY",
-      "auth_requirement": "Groq API key",
-      "quota_scope": "Account/model; depends on Groq plan",
-      "published_limit": "No $0 chat SKU is currently included in this catalog",
-      "reset_window": "Not applicable until a free model is listed",
-      "reset_timezone": "Not applicable until a free model is listed",
-      "on_limit": "No free catalog model is enabled; recheck official model/pricing documentation on refresh.",
-      "source_url": "https://console.groq.com/docs/models"
     }
   },
   "free_candidate_counts": {
     "kilocode": 2,
     "openrouter": 15,
     "opencode": 10,
-    "nvidia": 12,
-    "groq": 0
+    "google": 5,
+    "cloudflare": 0
   },
   "free_candidate_model_samples": {
     "kilocode": [
@@ -110,14 +114,14 @@
       "iceman-free",
       "nemotron-3.5-super-vl-free"
     ],
-    "nvidia": [
-      "thinkingmachines/inkling-2-mini",
-      "thinkingmachines/inkling-2-small",
-      "moonshotai/kimi-k3_1-pro",
-      "nvidia/nemotron-3.5-bolt-e4b",
-      "minimaxai/minimax-m3.1-flash"
+    "google": [
+      "gemini-3.1-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.6-flash",
+      "gemini-3.8-flash",
+      "gemini-4-hydrogen"
     ],
-    "groq": []
+    "cloudflare": []
   },
   "counts": {
     "total": 2,
@@ -145,7 +149,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T10:17:05.396124+00:00",
+      "verified_at": "2026-12-22T10:44:15.549865+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -166,7 +170,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T10:17:05.396124+00:00",
+      "verified_at": "2026-12-22T10:44:15.549865+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     }
