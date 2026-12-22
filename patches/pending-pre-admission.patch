@@ -1,0 +1,26 @@
+diff --git a/gateway/run_inbound.py b/gateway/run_inbound.py
+index 2fe83d48fe..5f798cd342 100644
+--- a/gateway/run_inbound.py
++++ b/gateway/run_inbound.py
+@@ -1368,6 +1368,21 @@ class GatewayInboundMixin(
+     async def _handle_message(self, event: MessageEvent) -> Optional[str]:
+         """Handle an incoming message from any platform: auth → command check → running-agent
+         interrupt → get/create session → build context → run agent → return response."""
++        # Collect pending vault/key values before admission: a follow-up value can otherwise hit
++        # an "already received a different message under this message id" refusal and leave the
++        # pending state stuck.
++        if getattr(event, "source", None) is not None:
++            _pre_source = event.source
++            _pre_vault = await self._hm_pending_vault_reply(
++                event, _pre_source, self._session_key_for_source(_pre_source)
++            )
++            if _pre_vault is not None:
++                return _pre_vault
++            _pre_key = await self._hm_pending_key_reply(
++                event, _pre_source, self._session_key_for_source(_pre_source)
++            )
++            if _pre_key is not None:
++                return _pre_key
+         from gateway.run import _AGENT_PENDING_SENTINEL
+         _admitted = await self._hm_admit_event(event)
+         if _admitted is None:
