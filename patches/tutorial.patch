@@ -78,7 +78,7 @@ index 00000000..5f62b119
 +                return "لإعداد الحسابات بأمان، افتح محادثة خاصة مع البوت ثم أرسل /tutorial."
 +
 +        args = str(event.get_command_args() or "").strip().lower()
-+        if args and args not in {"start", "status", "help"}:
++        if args and args not in {"start", "status", "help", "tutorial", "setup"}:
 +            return "الاستخدام: /tutorial أو /login tutorial لعرض دليل الإعداد الاختياري."
 +
 +        return (
