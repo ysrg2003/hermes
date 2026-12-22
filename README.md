@@ -1,20 +1,18 @@
 # Hermes Agent on GitHub Actions
 
-This repository runs Hermes Agent on GitHub Actions. The gateway runs in chained blocks (default 5.5 hours) and, within a block, it:
-
-1. checks Telegram for new messages (polling, no webhook),
-2. asks Hermes to answer each new message, keeping a separate Hermes session per chat,
-3. runs any scheduled job whose cron time is due,
-4. saves Hermes state back to a private companion repository.
+This repository runs the Hermes native Telegram gateway on GitHub Actions. A manually dispatched workflow (or a chained `repository_dispatch`) starts a gateway block, restores its durable state from a private companion repository, runs the gateway under an external supervisor, and saves state back. GitHub-hosted runners are disposable, so state must remain in the private repository between blocks.
 
 Your computer does not need to be on. GitHub's runners do the work.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the repository map, workflow sequence, runtime data flows, and the distinction between the active gateway and the legacy polling runner.
+
 ## Important limitations
 
-GitHub Actions is a scheduled runner, not an always-on server:
+GitHub Actions is an on-demand runner, not an always-on server:
 
 - Each job runs on a disposable VM. The gateway block defaults to 5.5 hours; the workflow job timeout is 6 hours.
-- GitHub cron schedules can start late, often by 10-30+ minutes, especially at the top of the hour. Replies are therefore near-real-time, not instant.
+- Start the gateway with Actions -> Hermes Agent -> Run workflow. Optional chaining dispatches another block after a successful run. GitHub cron is used for catalog refresh and keepalive, not to poll Telegram.
+- GitHub cron schedules can start late, often by 10-30+ minutes, especially at the top of the hour. This affects the catalog refresh and keepalive, not gateway startup.
 - GitHub can disable a scheduled workflow after 60 days without repository activity. The included monthly keepalive workflow makes a commit to prevent that.
 - Free-model usage limits are separate from GitHub Actions limits. The Nous Portal free plan has an unpublished usage allowance and roughly 50 requests/minute per API key.
 - This is not a replacement for a persistent gateway if you need instant, always-on messaging. For that, a small always-on VM or Hermes Cloud is the correct tool.
@@ -24,33 +22,33 @@ If you need guaranteed 24/7 responsiveness, use a free-tier always-on VM (Oracle
 ## How the pieces fit
 
 ```
-GitHub Actions (ubuntu-latest, every 10 minutes)
+GitHub Actions (manual dispatch or chained dispatch)
         |
-        |-- checkout public repo (this repo: code, jobs, workflow)
-        |-- checkout private repo ysrg2003/hermes-state (Hermes state, queue, offsets)
-        |-- install Hermes (latest stable, Linux x86_64)
-        |-- restore ~/.hermes state from the private repo
-        |-- Telegram getUpdates -> pending queue
-        |-- Hermes one-shot runs per chat / per job
-        |-- Telegram sendMessage replies
-        |-- save ~/.hermes state back to the private repo
+        |-- checkout public repo (workflow, code, configuration, model catalog)
+        |-- checkout private repo ysrg2003/hermes-state (Hermes state and credentials)
+        |-- install the pinned Hermes commit and apply repository patches
+        |-- restore ~/.hermes state and configure the free-model catalog
+        |-- run Hermes' native Telegram gateway under scripts/gateway_loop.py
+        |-- save ~/.hermes state periodically and at shutdown
 ```
+
+The active gateway is Hermes's native gateway, not `scripts/run_agent.py`. The latter is a standalone/legacy polling runner; it implements its own Telegram queue and scheduled-job processing and is not called by `.github/workflows/hermes.yml`.
 
 ## Database
 
-The durable database is the private companion repository `ysrg2003/hermes-state`, not Supabase. Every run checks out that repo, restores `config.yaml`, `state.db`, `sessions/`, `skills/`, `memory/`, `auth.json`, the persistent Chromium `browser-profile`, and any `handoffs/`/`outputs/` state, then saves it back. During a gateway block the non-browser state is pushed every 5 minutes; the final snapshot after the gateway stops also includes `browser-profile`, so cookies/logins and browser session survive between blocks. Keep `hermes-state` private: it contains chat history, sessions, logs, and browser cookies.
+The durable database is the private companion repository `ysrg2003/hermes-state`, not Supabase. Every run checks out that repo and restores Hermes files such as `config.yaml`, `state.db`, `sessions/`, `skills/`, `memory/`, `memories/`, `auth.json`, `vault/`, `.env`, and the persistent Chromium `browser-profile`, then saves them back. During a gateway block the non-browser state is pushed every 5 minutes; the final snapshot after the gateway stops also includes `browser-profile`, so cookies/logins and browser session survive between blocks. Keep `hermes-state` private: it contains chat history, sessions, logs, and browser cookies.
 
 The public repo contains no secrets. Secrets are GitHub Actions secrets:
 
 | Secret | Purpose |
 | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token from BotFather |
-| `NOUS_PORTAL_API_KEY` | Nous Portal API key for the free model |
+| `NOUS_PORTAL_API_KEY` | Optional API-key auth for the standalone legacy runner; the active gateway uses Nous OAuth `auth.json` |
 | `STATE_REPO_TOKEN` | Fine-grained PAT with read/write access only to `ysrg2003/hermes-state` |
 
-A repository variable `ALLOWED_CHAT_ID` can also be set. If it is empty, the runner reads `config/allowed_chat_id` (put your numeric Telegram chat ID there). Messages from any other chat are ignored.
+Set the repository Actions variable `ALLOWED_CHAT_ID` to the numeric Telegram chat ID allowed to use the active gateway. The current workflow requires this variable and writes it to Hermes' `TELEGRAM_ALLOWED_USERS` setting; messages from other chats are ignored. `config/allowed_chat_id` is read by the standalone legacy runner, not used as a fallback by the active workflow.
 
-The workflow enables the same 17 built-in toolsets available locally and fails the run if any required one is missing. The runner gives Hermes a scrubbed environment. Hermes does not receive the Telegram token or the state-repo token. Hermes still receives the Nous API key because it needs it, so treat the bot as trusted-only: do not forward untrusted content that tries to make the agent exfiltrate its own API key.
+The workflow enables the same 17 built-in toolsets available locally and fails the run if any required one is missing. The active gateway process inherits the environment of the workflow step that launches it, including the Telegram token and `STATE_REPO_TOKEN`; the Telegram token is also written to Hermes' `.env`. Treat the gateway, plugins, and connected tools as trusted with these credentials, scope the state token to the private state repository, and do not forward untrusted content that could induce credential access. The legacy one-shot runner has a separate scrubbed environment and does not pass those two tokens to its Hermes child.
 
 ## Releases
 
@@ -62,7 +60,7 @@ See `CHANGELOG.md` for details.
 
 ## Free models
 
-A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) re-fetches the live lists from Kilo, OpenRouter, OpenCode, NVIDIA NIM, Groq, and the Hermes/Nous catalog. It keeps only free chat models, verifies what it can (Kilo works without a key; the others are verified when their GitHub secret is present), and writes `free-models.json`. This is a live catalog, not a hardcoded list.
+A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) refreshes live catalogs from Kilo, OpenRouter, OpenCode, NVIDIA NIM, and Hermes/Nous. Groq documentation is recorded as a source, but it currently contributes no model because no free chat SKU is identified. The workflow keeps only free chat models, verifies what it can (Kilo works without a key; the other keyed providers are verified when their GitHub secret is present), and writes `free-models.json`. This is a live catalog, not a hardcoded list.
 
 `/model` sends a text grouping of every free catalog entry by provider (Kilo, OpenRouter, NVIDIA, OpenCode, ...), showing each provider's models and its usable/key-needed count, then sends a picker that merges every free catalog provider: Kilo, Nous/Hermes, OpenRouter, OpenCode Zen, and NVIDIA, with locked providers marked `(key needed)`. The picker includes all free catalog models; selecting a locked model returns guidance instead of switching, and adding the key refreshes it. Only free catalog models are offered. The bot configures custom `free-*` providers for the verified providers and hides the paid built-in rows (Nous stays, filtered to its free model). Models that need an API key are listed in the catalog but stay hidden from the picker until the key is added and verification passes. Adding a key with `/key` also marks that provider's free catalog entries usable and refreshes the matching `free-*` custom provider (when the chat command can reach the catalog updater); `/reload` or `/restart` picks it up if the gateway had already loaded its config.
 
@@ -72,7 +70,7 @@ To unlock more, add these GitHub Actions secrets and re-run the workflow: `OPENR
 
 The browser vault is for saved page logins, not provider API keys. From a private Telegram DM with the bot, send `/key openrouter` and then the key in the next message (or `/key openrouter <key>` in one message). The gateway stores it in `$HERMES_HOME/.env` with mode 0600 through Hermes' normal credential lifecycle, adds it to the running process, and never echoes it. Use `/key list` to see which providers are set (names only) and `/key remove <provider>` to delete one. The command is DM/admin-only; a pending key entry expires after five minutes. If a provider was configured before the key arrived and the gateway does not pick it up live, `/restart` or the next 5.5-hour chain applies it.
 
-`/key` and `/vault` are registered native gateway slash commands (Telegram command menu and `/help`) and are also available to the assistant as tools (`vault_set`, `vault_list`, `vault_remove`, `vault_bind_env`, `vault_unbind_env`, `provider_key_set`). The assistant should ask the user for the value, then call the tool; it never guesses or echoes a secret. For arbitrary secrets (GitHub tokens, corporate APIs, future providers), use `/vault` instead of guessing a provider: `/vault set <name>` then the value in the next message (or `/vault set <name> <value>` one-step), `/vault list` for names/env bindings only, `/vault env <name> <ENV_VAR>` to expose a value to the running gateway process, `/vault unenv <name>` to unbind, and `/vault remove <name>` to delete. Values are encrypted at rest under `$HERMES_HOME/vault/` with a 0600 key and 0700 directory; the gateway never echoes them. A one-step value may remain in the chat log, so prefer the two-step form. `/vault` is DM/admin-only and pending entries expire after five minutes.
+`/key` and `/vault` are registered native gateway slash commands (Telegram command menu and `/help`) and are also available to the assistant as tools (`vault_set`, `vault_list`, `vault_remove`, `vault_bind_env`, `vault_unbind_env`, `provider_key_set`). The assistant should ask the user for the value, then call the tool; it never guesses or echoes a secret. For arbitrary secrets (GitHub tokens, corporate APIs, future providers), use `/vault` instead of guessing a provider: `/vault set <name>` then the value in the next message (or `/vault set <name> <value>` one-step), `/vault list` for names/env bindings only, `/vault env <name> <ENV_VAR>` to expose a value to the running gateway process, `/vault unenv <name>` to unbind, and `/vault remove <name>` to delete. Values are encrypted at rest under `$HERMES_HOME/vault/` with a 0600 key and 0700 directory; after the next-message value is captured once, the pending prompt is cleared so following conversation is not consumed as another secret. `/vault cancel` cancels a pending capture without storing the command text. A one-step value may remain in the chat log, so prefer the two-step form. `/vault` is DM/admin-only and pending entries expire after five minutes.
 
 The browser vault (`hermes vault add`) is different: it only accepts `--kind login|payment|address` for saved page logins, payment methods, and addresses. Do not use it for API tokens or generic secrets; use `/vault set <name>`/`vault_set` for those, which is the encrypted chat secrets vault under `$HERMES_HOME/vault/secrets.json.enc` + `secrets.key`.
 
@@ -90,29 +88,30 @@ The browser vault (`hermes vault add`) is different: it only accepts `--kind log
 
 4. In `ysrg2003/hermes`, go to Settings -> Secrets and variables -> Actions and add:
    - `TELEGRAM_BOT_TOKEN`
-   - `NOUS_PORTAL_API_KEY`
+   - `NOUS_PORTAL_API_KEY` (optional; only for the standalone legacy runner)
    - `STATE_REPO_TOKEN` (the fine-grained token)
 
 5. Create a Telegram bot with @BotFather and send it a message. Get your numeric chat ID:
    - message your bot, then open
    - `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates`
    - read `result[0].message.chat.id`
-   - put that number in `config/allowed_chat_id` and commit it.
-   Do not set a Telegram webhook; this design uses polling. If a webhook exists, the runner deletes it automatically.
+   - add that number as the `ALLOWED_CHAT_ID` repository variable under Settings -> Secrets and variables -> Actions -> Variables.
+   Do not configure a Telegram webhook; the Hermes Telegram gateway uses polling.
 
 6. Nous Portal free model:
    - Use the free plan or a free account.
+   - Run Actions -> Nous OAuth Login and approve the device code shown in the workflow log. This stores `auth.json` in the private state repository for the active gateway.
    - The workflow uses `upstage/solar-mini-4-5:free` with provider `nous`.
-   - API keys normally bill pay-as-you-go; the `:free` model is priced at $0, but verify the model and limits in your Portal account. Free models can change.
+   - The active gateway uses the OAuth state, not `NOUS_PORTAL_API_KEY`. API keys normally bill pay-as-you-go; the `:free` model is priced at $0, but verify the model and limits in your Portal account. Free models can change.
    - The one-time `nous/welcome` free model is not used in CI/scripted runs.
 
 7. Commit this repository and push it to GitHub. Then go to Actions -> Hermes Agent -> Run workflow. The first run creates the Hermes config and state; later runs restore them.
 
 8. Message your bot on Telegram. It should reply. Check the run log for counters; prompts and replies are written only to the private state repo's `logs/` directory.
 
-## Adding a scheduled job
+## Scheduled jobs in the legacy runner
 
-Add a JSON file under `jobs/`, for example `jobs/my-job.json`:
+`jobs/*.json` files are read by the standalone `scripts/run_agent.py` polling runner. The active `Hermes Agent` workflow launches the native gateway and does not execute this job scheduler, so adding a job file alone will not schedule work in the active deployment. The example schema is in `jobs/example.json`:
 
 ```json
 {
@@ -127,15 +126,15 @@ Add a JSON file under `jobs/`, for example `jobs/my-job.json`:
 - `schedule` is standard 5-field cron in UTC.
 - `chat_id: null` writes the reply to `outputs/<id>.md` in the private state repo.
 - Set `chat_id` to a numeric Telegram chat ID to send the reply there.
-- The workflow runs at most one due job per run, so a burst of due jobs is spread across runs.
+- The legacy runner processes at most one due job per cycle. It persists job timing and outputs under the private state directory.
 
 ## Changing the model or provider
 
-Edit the `MODEL` and `PROVIDER` values at the top of `.github/workflows/hermes.yml`, or pass a different model in a job's prompt/tool setup. For another provider, set the corresponding API key secret and change the provider/model arguments in `scripts/run_agent.py`.
+By default, the active workflow selects a usable free Nous model from `free-models.json`. Set the `pin_model` input when manually dispatching to choose a specific model; the workflow uses the `PROVIDER` environment setting (currently `nous`). For a different provider, update the workflow configuration and the corresponding free-catalog/provider setup. The legacy runner has separate `MODEL` and `PROVIDER` environment variables in `scripts/run_agent.py`.
 
 ## Updating Hermes
 
-The workflow installs the latest stable Hermes from the official installer. To pin a version, replace the install command with a pinned release/commit and test it before relying on it. Free models and Hermes releases can change; check `hermes model` and the release notes.
+The active workflow pins Hermes with `HERMES_COMMIT` in `.github/workflows/hermes.yml` and applies `patches/free-models.patch`, `patches/api-keys.patch`, and `patches/pending-pre-admission.patch` to that upstream revision on each run. To upgrade, change the commit deliberately and verify that the applied patches and smoke checks still work. Free models and Hermes releases can change; check `hermes model` and the release notes.
 
 ## Security notes
 

@@ -157,12 +157,14 @@ jobs:
           tr -d '\015' < "$API_PATCH" > "$RUNNER_TEMP/api-keys.patch"
           API_PATCH="$RUNNER_TEMP/api-keys.patch"
           git -C "$SOURCE_DIR" apply --recount "$API_PATCH"
+          git -C "$SOURCE_DIR" apply --recount "$PRE_PATCH"
           cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
           export VERIFY_FREE_UNIT=1
           hermes --run-module verify_free_catalog
           grep -q 'def filter_provider_rows' "$SOURCE_DIR/hermes_cli/free_models.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/gateway/slash_commands_model.py"
           grep -q 'filter_provider_rows' "$SOURCE_DIR/hermes_cli/model_switch_providers.py"
+          grep -q '_pre_vault = await self._hm_pending_vault_reply' "$SOURCE_DIR/gateway/run_inbound.py"
           cp "$GITHUB_WORKSPACE/scripts/verify_api_keys.py" "$INSTALL_DIR/verify_api_keys.py"
           hermes --run-module verify_api_keys
 

@@ -619,15 +619,19 @@ index 00000000..8520ceea
 +        entry = _vault_pending_get(self, source)
 +        if entry is None:
 +            return None
-+        content = str(getattr(event, "text", "") or getattr(event, "content", "") or "").strip()
-+        if not content:
++        content = str(getattr(event, "text", "") or getattr(event, "content", "") or "")
++        command_text = content.strip()
++        if not command_text:
 +            _vault_pending_set(self, source, str(entry["name"]))
 +            return "أرسل القيمة في الرسالة التالية، أو /vault cancel لإلغاء."
-+        if content.startswith("/"):
-+            if content.split(maxsplit=1)[0].lower() == "/vault":
++        if command_text.startswith("/"):
++            command = command_text.split(maxsplit=1)[0].split("@", 1)[0].lower()
++            if command == "/vault":
 +                _vault_pending_pop(self, source)
 +            return None
-+        return await self._vault_store(str(entry["name"]), content, event, one_step=False)
++        name = str(entry["name"])
++        _vault_pending_pop(self, source)
++        return await self._vault_store(name, content, event, one_step=False)
 +
 +    async def _vault_store(self, name: str, value: str, event: Any, *, one_step: bool) -> str:
 +        try:
@@ -663,7 +667,7 @@ index 00000000..8520ceea
 +            return self._vault_unenv(parts[1])
 +        if action == "cancel":
 +            _vault_pending_pop(self, source)
-+            return "ألغيت جمع القيمة. لم يُحفظ شيء."
++            return "ألغيت جمع القيمة؛ لم تُحفظ قيمة جديدة."
 +        if action == "set":
 +            if len(parts) < 2:
 +                return "الاستخدام: /vault set <name> ثم القيمة في الرسالة التالية، أو /vault set <name> <value>."

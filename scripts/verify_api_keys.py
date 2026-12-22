@@ -20,6 +20,7 @@ from pathlib import Path
 from gateway.slash_commands_keys import GatewayKeyCommandsMixin
 from gateway.run_busy import GatewayBusySessionMixin
 from gateway.slash_commands_vault import GatewayVaultCommandsMixin
+from gateway.secrets_vault import SecretsVault
 from hermes_cli.commands import COMMAND_REGISTRY
 from hermes_cli.commands_platforms import telegram_menu_commands
 from hermes_cli.free_models import format_provider_groups, merge_catalog_picker_providers, provider_groups
@@ -114,10 +115,14 @@ def main() -> int:
         vault_start = _Event("/vault set github_token")
         vault_first = _run(vault_handle(vault_start))
         assert "الرسالة التالية" in vault_first, vault_first
-        vault_secret = "***"
+        vault_secret = "  ***  "
         vault_stored = _run(vault_pending(_Event(vault_secret), vault_start.source))
         assert "تم حفظ" in vault_stored, vault_stored
         assert vault_secret not in vault_stored, "vault value leaked in reply"
+        assert not runner._vault_pending, "pending vault capture was not cleared after saving"
+        unrelated = _Event("ممتاز، أخبرني قيمة سر github_token")
+        assert _run(vault_pending(unrelated, unrelated.source)) is None
+        assert SecretsVault().get("github_token") == vault_secret, "stored secret changed or whitespace was lost"
         vault_listed = _run(vault_handle(_Event("/vault list")))
         assert "github_token" in vault_listed, vault_listed
         assert vault_secret not in vault_listed, "vault value leaked in /vault list"
@@ -137,13 +142,16 @@ def main() -> int:
         assert "github_token" not in _run(vault_handle(_Event("/vault list")))
         assert "GITHUB_TOKEN" not in os.environ
 
-        # Pending vault collection must not swallow /vault commands; /vault cancel clears it.
+        # Pending vault collection must not swallow commands or persist a cancel message as a secret.
         pending_event = _Event("/vault set pending_test")
         first = _run(vault_handle(pending_event))
         assert "الرسالة التالية" in first, first
         vault_pending = GatewayVaultCommandsMixin._hm_pending_vault_reply.__get__(runner, GatewayVaultCommandsMixin)
         cancel = _Event("/vault cancel")
         assert _run(vault_pending(cancel, cancel.source)) is None, "pending /vault cancel was swallowed"
+        assert not runner._vault_pending, "pending vault capture survived cancel"
+        assert "ألغيت" in _run(vault_handle(cancel))
+        assert SecretsVault().get("pending_test") is None, "cancel text was stored as a secret"
 
         # A key added in chat should also unlock the provider in the local catalog.
         os.environ["PUBLIC_REPO"] = ""  # skip the external configure script in the unit test
