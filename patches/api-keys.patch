@@ -944,8 +944,9 @@ index 00000000..3bea7305
 +VAULT_SET_SCHEMA = {
 +    "name": "vault_set",
 +    "description": (
-+        "Store an arbitrary secret in the encrypted chat vault. Ask the user for the value first; "
-+        "never invent or guess one. Returns a confirmation without the value."
++        "Store an arbitrary secret the user supplied in the encrypted chat vault. For a requested task, "
++        "ask naturally for the missing value, never ask the user to type /vault, and never invent a value. "
++        "Returns a confirmation without the value."
 +    ),
 +    "parameters": {
 +        "type": "object",
@@ -959,16 +960,18 @@ index 00000000..3bea7305
 +
 +VAULT_LIST_SCHEMA = {
 +    "name": "vault_list",
-+    "description": "List vault secret names and any bound environment variables. Never returns values.",
++    "description": (
++        "Check which named secrets exist before claiming one is missing or asking the user to provide it. "
++        "Returns names and bound environment variables only, never values."
++    ),
 +    "parameters": {"type": "object", "properties": {}},
 +}
 +
 +VAULT_GET_SCHEMA = {
 +    "name": "vault_get",
 +    "description": (
-+        "Retrieve the value of one named vault secret. Use only if the user explicitly asks "
-+        "to reveal that exact secret in this private chat. Never use for background tasks; "
-+        "prefer vault_bind_env when a task only needs to use the credential."
++        "Retrieve one named vault value only if the user explicitly asks to reveal that exact value "
++        "in this private chat. Do not use just to perform a task; prefer vault_bind_env."
 +    ),
 +    "parameters": {
 +        "type": "object",
@@ -989,7 +992,10 @@ index 00000000..3bea7305
 +
 +VAULT_BIND_SCHEMA = {
 +    "name": "vault_bind_env",
-+    "description": "Bind a vault secret to an environment variable in the running Hermes process (no value returned).",
++    "description": (
++        "Use an existing vault secret for the user's task by binding it to an environment variable in the "
++        "running Hermes process. Check vault_list first; no value is returned."
++    ),
 +    "parameters": {
 +        "type": "object",
 +        "properties": {

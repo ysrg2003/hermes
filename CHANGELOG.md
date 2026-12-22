@@ -4,6 +4,7 @@
 
 - Add the `vault_get` agent tool so an explicitly requested named secret can be retrieved; ordinary listings and confirmations still omit values.
 - Direct the agent to bind secrets for task use and retrieve a value only on an explicit request in the private chat.
+- Make natural-language vault use the default: check saved entries proactively, ask only for missing details, and save/bind user-provided values without requiring slash commands.
 
 ## v2.0.1 — explicit vault policy
 
