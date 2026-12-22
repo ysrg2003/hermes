@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.1 — explicit vault policy
+
+- Clarify that the browser vault (`hermes vault add`, login/payment/address) is not for API tokens or generic secrets.
+- Direct agents to `/vault`/`vault_set` for arbitrary secrets, encrypted under `$HERMES_HOME/vault/secrets.json.enc` with `secrets.key`.
+
 ## v2.0.0 — vault-first Hermes on GitHub Actions
 
 - `/key` and `/vault` are first-class chat commands and are pinned into the Telegram command menu (60-slot cap) alongside `/login`.
