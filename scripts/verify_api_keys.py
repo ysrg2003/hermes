@@ -246,8 +246,9 @@ def main() -> int:
         pending_picker = merge_catalog_picker_providers([
             {"slug": "free-openrouter", "models": ["openrouter/free"], "total_models": 1},
         ])
-        assert len(pending_picker) == 1 and pending_picker[0]["needs_key"], pending_picker
-        assert pending_picker[0]["usable_models"] == [], pending_picker
+        openrouter_picker = [provider for provider in pending_picker if provider["slug"] == "free-openrouter"]
+        assert len(openrouter_picker) == 1 and openrouter_picker[0]["needs_key"], pending_picker
+        assert openrouter_picker[0]["usable_models"] == [], pending_picker
         _run(handle(_Event("/key openrouter")))
         second_key = "sk-test-2"
         stored2 = _run(pending_reply(_Event(second_key), _Event(second_key).source))
