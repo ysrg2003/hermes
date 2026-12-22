@@ -1,9 +1,9 @@
 ## Live-verified free models
 
-Models generated: 2026-12-22T10:04:02.481402+00:00
-Provider policies checked: 2026-12-22T10:04:02.481402+00:00
+Models generated: 2026-12-22T10:17:05.396124+00:00
+Provider policies checked: 2026-12-22T10:17:05.396124+00:00
 
-Only models that are free and passed a live chat probe with configured credentials are included below. Kilo is restricted to Nemotron 3 Ultra (free) and Nemotron 3.5 Super VL (free). Keyed-provider models are omitted until their key is configured; Nous OAuth is not probed here. The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. See each linked provider policy for current details.
+Candidate counts include free offers advertised by each source. A model is selectable only after it passes a live chat probe with the provider's required credentials. Kilo is restricted to Nemotron 3 Ultra (free) and Nemotron 3.5 Super VL (free); keyed-provider candidate counts remain visible before keys are configured. Nous OAuth is not probed here. The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. See each linked provider policy for current details.
 
 ### Provider access and quota policy
 
@@ -18,9 +18,13 @@ Only models that are free and passed a live chat probe with configured credentia
 
 - Live-verified free models: 2
 
-| Provider | Live-verified models |
-| --- | ---: |
-| kilocode | 2 |
+| Provider | Free candidates | Live-verified models |
+| --- | ---: | ---: |
+| groq | 0 | 0 |
+| kilocode | 2 | 2 |
+| nvidia | 12 | 0 |
+| opencode | 10 | 0 |
+| openrouter | 15 | 0 |
 
 ### Live-verified free models
 
