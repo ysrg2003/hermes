@@ -1,7 +1,7 @@
 ## Live-verified free models
 
-Models generated: 2026-12-22T09:58:20.572074+00:00
-Provider policies checked: 2026-12-22T09:58:20.572074+00:00
+Models generated: 2026-12-22T10:04:02.481402+00:00
+Provider policies checked: 2026-12-22T10:04:02.481402+00:00
 
 Only models that are free and passed a live chat probe with configured credentials are included below. Kilo is restricted to Nemotron 3 Ultra (free) and Nemotron 3.5 Super VL (free). Keyed-provider models are omitted until their key is configured; Nous OAuth is not probed here. The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. See each linked provider policy for current details.
 
