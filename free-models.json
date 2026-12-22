@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T09:51:46.182270+00:00",
+  "generated_at": "2026-12-22T09:58:20.572074+00:00",
   "sources": {
     "kilo": "https://ai-gateway.kilo.ai/api/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
@@ -9,7 +9,7 @@
     "nous": "https://inference-api.nousresearch.com/v1/models"
   },
   "errors": {},
-  "policy_checked_at": "2026-12-22T09:51:46.182270+00:00",
+  "policy_checked_at": "2026-12-22T09:58:20.572074+00:00",
   "provider_policies": {
     "kilocode": {
       "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
@@ -85,11 +85,11 @@
     }
   },
   "counts": {
-    "total": 12,
-    "usable": 12,
-    "free": 12,
+    "total": 11,
+    "usable": 11,
+    "free": 11,
     "by_provider": {
-      "kilocode": 12
+      "kilocode": 11
     }
   },
   "models": [
@@ -116,28 +116,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
-    {
-      "provider": "kilocode",
-      "model": "liquid/lfm-3-1.7b:free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: None",
-      "verification_method": "live chat request",
-      "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -158,7 +137,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -179,7 +158,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -200,7 +179,7 @@
       "verification": "chat ok: ",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -221,7 +200,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -242,7 +221,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -263,7 +242,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -284,7 +263,7 @@
       "verification": "chat ok: ",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -305,7 +284,7 @@
       "verification": "chat ok: ",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -332,7 +311,7 @@
       "verification": "chat ok: OK",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     },
@@ -353,7 +332,7 @@
       "verification": "chat ok: None",
       "verification_method": "live chat request",
       "usable": true,
-      "verified_at": "2026-12-22T09:51:46.182270+00:00",
+      "verified_at": "2026-12-22T09:58:20.572074+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     }
