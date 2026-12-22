@@ -7,13 +7,14 @@ This repository deploys Hermes Agent through GitHub Actions. It contains workflo
 The active entry point is `.github/workflows/hermes.yml`; it is triggered manually or through the `hermes-agent` repository-dispatch event. A successful run can dispatch another block when chaining is enabled.
 
 1. The workflow checks the Telegram bot token, checks out this repository and the private state repository, and installs the pinned Hermes commit (`HERMES_COMMIT`).
-2. It enables the required Hermes toolsets, resets the cached Hermes source tree to the pinned commit, applies `patches/free-models.patch`, `patches/api-keys.patch`, and `patches/pending-pre-admission.patch`, and runs their smoke checks.
-3. It copies and enables `plugins/context-policy`, sets Hermes' native compression threshold, and installs `prompts/agent_prompt.md` as the system prompt.
-4. It restores Hermes home data from the private state repository, configures persistent Chromium state, copies in `free-models.json`, and runs `scripts/configure_free_catalog.py` to generate free custom providers and hide paid built-in providers from the picker.
-5. It selects a Nous free model by default (or uses the optional `pin_model` dispatch input), configures Telegram, and starts `scripts/gateway_loop.py`. That script supervises `hermes gateway run --accept-hooks --external-supervisor`, sends an online notice, and snapshots non-browser state every five minutes by calling `scripts/save_hermes_state.sh`.
-6. On workflow completion, the final save includes `browser-profile`. The save script serializes writes with a file lock, commits changed files to the private state repository, and pushes the snapshot.
+2. It resets the cached Hermes source tree to the pinned commit, applies `patches/free-models.patch`, `patches/api-keys.patch`, and `patches/pending-pre-admission.patch`, runs their smoke checks, and prepares the Linux browser/toolchain dependencies.
+3. It restores Hermes home data from the private state repository, enables the required Telegram toolsets, copies and enables `plugins/context-policy`, sets Hermes' native compression threshold and `prompts/agent_prompt.md`, configures persistent Chromium state, copies in `free-models.json`, and runs `scripts/configure_free_catalog.py` to generate free custom providers and hide paid built-in providers from the picker.
+4. It selects a Nous free model by default (or uses the optional `pin_model` dispatch input), configures Telegram, and starts `scripts/gateway_loop.py` from the repository workspace. That script supervises `hermes gateway run --accept-hooks --external-supervisor` with that workspace as its working directory, sends an online notice, and snapshots non-browser state every five minutes by calling `scripts/save_hermes_state.sh`.
+5. On workflow completion, the final save includes `browser-profile`. The save script serializes writes with a file lock, commits changed files to the private state repository, and pushes the snapshot.
 
 The workflow's job timeout is six hours, while the default gateway block is 19,800 seconds (5.5 hours). Chaining is a dispatch feature; there is no scheduled Telegram polling workflow.
+
+The runner's native Linux environment is the execution host for Hermes terminal, process-management, and filesystem tools. Hermes can therefore work with the checked-out repository and other runner-visible paths during the gateway block. The hosted runner is disposable; only files in the configured private state snapshot survive between jobs. Optional/provider-specific integrations may still require their own credentials, dependencies, or platform support.
 
 ## Components and responsibilities
 
@@ -21,7 +22,7 @@ The workflow's job timeout is six hours, while the default gateway block is 19,8
 
 | Path | Responsibility |
 | --- | --- |
-| `.github/workflows/hermes.yml` | Main runtime: install and patch Hermes, restore state, configure model/browser/Telegram, run the gateway, save state, and optionally chain another block. |
+| `.github/workflows/hermes.yml` | Main runtime: install and patch Hermes, enable its Telegram tool bundle, verify Linux/workspace readiness, restore state, configure model/browser/Telegram, run the gateway, save state, and optionally chain another block. |
 | `.github/workflows/hermes_preflight.yml` | Manually checks Hermes installation, browser readiness, state-repository access, and a pinned free model. |
 | `.github/workflows/login-nous.yml` | Manually performs Nous OAuth device login and stores `auth.json` in the private state repository. |
 | `.github/workflows/free_models.yml` | Daily/manual catalog refresh; writes `free-models.json` and the human-readable `free-model-catalog.md` back to this repository. |
@@ -32,7 +33,7 @@ The workflow's job timeout is six hours, while the default gateway block is 19,8
 
 | Path | Responsibility |
 | --- | --- |
-| `scripts/gateway_loop.py` | External supervisor for the active Hermes gateway process; restarts it up to three times, sends a startup notice, periodically saves state, and stops at the block budget. |
+| `scripts/gateway_loop.py` | External supervisor for the active Hermes gateway process; runs Hermes with the repository workspace as its current directory, restarts it up to three times, sends a startup notice, periodically saves state, and stops at the block budget. |
 | `scripts/save_hermes_state.sh` | Copies the allowed Hermes-home state files into `STATE_DIR`, serializes concurrent snapshots, and commits/pushes changes to the private state repository. Browser state is included only when `INCLUDE_BROWSER_PROFILE=1`. |
 | `scripts/run_agent.py` | Standalone/legacy Telegram polling runner. It polls `getUpdates`, checks the allowlisted chat, queues and retries messages, invokes one-shot Hermes sessions, and processes cron jobs. It is not invoked by the active workflow. |
 | `run_agent_current.py` | Byte-for-byte copy of `scripts/run_agent.py`; keep them synchronized if maintaining that legacy runner. |

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — native Linux runtime integration
+
+- Enable Hermes' standard Telegram tool groups, including native terminal/process and filesystem capabilities, after restoring persisted configuration.
+- Launch the native gateway with the checked-out repository as its working directory and verify Linux/workspace readiness before startup.
+
 ## Unreleased — explicit vault retrieval
 
 - Add the `vault_get` agent tool so an explicitly requested named secret can be retrieved; ordinary listings and confirmations still omit values.

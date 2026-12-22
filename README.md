@@ -34,6 +34,8 @@ GitHub Actions (manual dispatch or chained dispatch)
 
 The active gateway is Hermes's native gateway, not `scripts/run_agent.py`. The latter is a standalone/legacy polling runner; it implements its own Telegram queue and scheduled-job processing and is not called by `.github/workflows/hermes.yml`.
 
+The gateway runs directly on the Ubuntu GitHub-hosted runner. Its Hermes Telegram tool bundle includes native terminal/process and file tools; the gateway is launched with the repository as its working directory, so those tools can inspect and operate on the checked-out workspace when the task needs it. This is the runner's temporary Linux environment, not a persistent VM: installed packages and other machine changes disappear at the end of the job, while only explicitly saved Hermes state survives. Provider-specific or platform-gated integrations still require their relevant credentials, dependencies, and configuration.
+
 ## Database
 
 The durable database is the private companion repository `ysrg2003/hermes-state`, not Supabase. Every run checks out that repo and restores Hermes files such as `config.yaml`, `state.db`, `sessions/`, `skills/`, `memory/`, `memories/`, `auth.json`, `vault/`, `.env`, and the persistent Chromium `browser-profile`, then saves them back. During a gateway block the non-browser state is pushed every 5 minutes; the final snapshot after the gateway stops also includes `browser-profile`, so cookies/logins and browser session survive between blocks. Keep `hermes-state` private: it contains chat history, sessions, logs, and browser cookies.

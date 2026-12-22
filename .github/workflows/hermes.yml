@@ -130,16 +130,6 @@ jobs:
           fi
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           hermes --version
-          hermes tools enable web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use
-          hermes tools list > "$RUNNER_TEMP/tools.txt"
-          REQUIRED_TOOLS="web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use"
-          for tool in $REQUIRED_TOOLS; do
-            if ! grep -Eq "✓[[:space:]]+enabled[[:space:]]+${tool}([[:space:]]|$)" "$RUNNER_TEMP/tools.txt"; then
-              echo "Missing required tool: $tool"
-              exit 1
-            fi
-          done
-          echo "all required tools enabled"
 
       - name: Apply free-model /model patch
         run: |
@@ -168,23 +158,6 @@ jobs:
           cp "$GITHUB_WORKSPACE/scripts/verify_api_keys.py" "$INSTALL_DIR/verify_api_keys.py"
           hermes --run-module verify_api_keys
 
-      - name: Configure native context policy
-        run: |
-          set -euo pipefail
-          mkdir -p "$HERMES_HOME/plugins/context-policy"
-          cp -r plugins/context-policy/. "$HERMES_HOME/plugins/context-policy/"
-          hermes plugins enable context-policy
-          hermes config set compression.threshold "0.70"
-          hermes config get compression.threshold
-          if [ -f "$GITHUB_WORKSPACE/prompts/agent_prompt.md" ]; then
-                      python3 - <<PY > /tmp/prompt.json
-          import json
-          print(json.dumps(open("$GITHUB_WORKSPACE/prompts/agent_prompt.md", encoding="utf-8").read()))
-          PY
-                      hermes config set agent.system_prompt "$(cat /tmp/prompt.json)"
-                      hermes config get agent.system_prompt | head -8
-                    fi
-
       - name: Prepare Linux toolchain
         run: |
           set -euo pipefail
@@ -210,6 +183,44 @@ jobs:
           if [ -d "$HERMES_HOME/browser-profile" ]; then
             # Chromium locks these while a browser is running; the gateway is stopped here.
             rm -f "$HERMES_HOME/browser-profile/SingletonLock"                   "$HERMES_HOME/browser-profile/SingletonSocket"                   "$HERMES_HOME/browser-profile/SingletonCookie"                   "$HERMES_HOME/browser-profile/DevToolsActivePort"
+          fi
+
+      - name: Enable Hermes Telegram tools
+        run: |
+          set -euo pipefail
+          # Apply after restoring config.yaml so the state snapshot cannot undo
+          # the Telegram tool selection. hermes-telegram is an implicit platform
+          # bundle, not a configurable toolset; configure its feature groups here.
+          hermes tools enable --platform telegram web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use
+          hermes tools list --platform telegram > "$RUNNER_TEMP/telegram-tools.txt"
+          REQUIRED_TOOLSETS="web browser terminal file code_execution vision image_gen tts skills todo memory session_search connections clarify delegation cronjob computer_use"
+          for toolset in $REQUIRED_TOOLSETS; do
+            if ! grep -Eq "✓[[:space:]]+enabled[[:space:]]+${toolset}([[:space:]]|$)" "$RUNNER_TEMP/telegram-tools.txt"; then
+              echo "Missing Telegram toolset: $toolset"
+              exit 1
+            fi
+          done
+          test "$(uname -s)" = "Linux"
+          test -d "$WORKSPACE" && test -w "$WORKSPACE"
+          printf 'Linux runner ready: %s; Hermes workspace: %s\n' "$(uname -sr)" "$WORKSPACE"
+          echo "full Hermes Telegram bundle and required toolsets enabled"
+
+      - name: Configure native context policy
+        run: |
+          set -euo pipefail
+          mkdir -p "$HERMES_HOME/plugins/context-policy"
+          cp -r plugins/context-policy/. "$HERMES_HOME/plugins/context-policy/"
+          hermes plugins enable context-policy
+          hermes config set compression.threshold "0.70"
+          hermes config get compression.threshold
+          if [ -f "$GITHUB_WORKSPACE/prompts/agent_prompt.md" ]; then
+            python3 - <<'PY' > "$RUNNER_TEMP/prompt.json"
+          import json
+          from pathlib import Path
+          print(json.dumps(Path("prompts/agent_prompt.md").read_text(encoding="utf-8")))
+          PY
+            hermes config set agent.system_prompt "$(cat "$RUNNER_TEMP/prompt.json")"
+            hermes config get agent.system_prompt | head -8
           fi
 
       - name: Configure persistent browser profile
