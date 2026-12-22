@@ -247,7 +247,7 @@ new file mode 100644
 index 00000000..919de2d0
 --- /dev/null
 +++ b/gateway/slash_commands_keys.py
-@@ -0,0 +1,305 @@
+@@ -0,0 +1,306 @@
 +"""Chat-delivered API keys.
 +
 +The browser vault is for page logins, not provider API keys.  This module lets a
@@ -559,7 +559,7 @@ new file mode 100644
 index 00000000..8520ceea
 --- /dev/null
 +++ b/gateway/slash_commands_vault.py
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,194 @@
 +"""``/vault`` commands for arbitrary chat-delivered secrets.
 +
 +This is intentionally separate from ``/key``: ``/key`` knows a handful of
