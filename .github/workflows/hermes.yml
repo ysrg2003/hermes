@@ -56,9 +56,18 @@ jobs:
   verify-telegram:
     runs-on: ubuntu-latest
     steps:
-      - name: Check bot identity
+      - name: Sanitize Telegram token
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          CLEAN="$(python3 -c 'import os,sys; v=os.environ.get("TELEGRAM_BOT_TOKEN",""); v="".join(v.split()); v=v.strip(chr(34)+chr(39)); sys.stdout.write(v)')"
+          if [ -z "$CLEAN" ]; then echo "TELEGRAM_BOT_TOKEN empty after sanitize"; exit 1; fi
+          echo "TELEGRAM_BOT_TOKEN=$CLEAN" >> "$GITHUB_ENV"
+          echo "TELEGRAM_BOT_TOKEN length=${#CLEAN}"
+
+
+      - name: Check bot identity
         run: |
           set -euo pipefail
           curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]; print("BOT_USERNAME=" + d["username"])'
@@ -237,9 +246,19 @@ jobs:
           hermes config set model.default "$MODEL"
           echo "using $PROVIDER/$MODEL"
 
-      - name: Configure Telegram
+      - name: Sanitize Telegram token
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          CLEAN="$(python3 -c 'import os,sys; v=os.environ.get("TELEGRAM_BOT_TOKEN",""); v="".join(v.split()); v=v.strip(chr(34)+chr(39)); sys.stdout.write(v)')"
+          if [ -z "$CLEAN" ]; then echo "TELEGRAM_BOT_TOKEN empty after sanitize"; exit 1; fi
+          echo "TELEGRAM_BOT_TOKEN=$CLEAN" >> "$GITHUB_ENV"
+          echo "TELEGRAM_BOT_TOKEN length=${#CLEAN}"
+
+
+      - name: Configure Telegram
+        env:
           ALLOWED_CHAT_ID: ${{ vars.ALLOWED_CHAT_ID }}
         run: |
           set -euo pipefail
@@ -250,8 +269,6 @@ jobs:
           chmod 600 "$HERMES_HOME/.env"
 
       - name: Verify Telegram bot identity
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           set -euo pipefail
           echo "HERMES_HOME=$HERMES_HOME"
