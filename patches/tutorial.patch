@@ -71,15 +71,11 @@ index 00000000..5f62b119
 +logger = logging.getLogger(__name__)
 +
 +
-+class _TutorialCommandEvent:
-+    def __init__(self, source: Any, command: str, args: str = "") -> None:
-+        self.source = source
-+        self.text = f"/{command}" + (f" {args}" if args else "")
-+        self.content = self.text
-+        self._args = args
++def _tutorial_command_event(source: Any, command: str, args: str = "") -> Any:
++    from gateway.platforms.event import MessageEvent
 +
-+    def get_command_args(self) -> str:
-+        return self._args
++    text = f"/{command}" + (f" {args}" if args else "")
++    return MessageEvent(text=text, source=source)
 +
 +
 +class GatewayTutorialCommandsMixin:
@@ -114,7 +110,7 @@ index 00000000..5f62b119
 +            logger.warning("tutorial message delivery failed: %s", getattr(result, "error", "unknown error"))
 +
 +    async def _tutorial_open_models(self, event: Any, chat_id: str) -> None:
-+        model_event = _TutorialCommandEvent(event.source, "model")
++        model_event = _tutorial_command_event(event.source, "model")
 +        response = await self._handle_model_command(model_event)
 +        if response:
 +            await self._tutorial_send(event, chat_id, str(response))
@@ -165,7 +161,7 @@ index 00000000..5f62b119
 +                    return "يلزم إعداد CLOUDFLARE_ACCOUNT_ID."
 +                await self._tutorial_open_models(event, selected_chat)
 +                return "المفتاح محفوظ؛ فتحت قائمة النماذج."
-+            command_event = _TutorialCommandEvent(event.source, "key", action)
++            command_event = _tutorial_command_event(event.source, "key", action)
 +            response = await self._handle_key_command(command_event)
 +            if response:
 +                await self._tutorial_send(event, selected_chat, str(response))
