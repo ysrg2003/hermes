@@ -856,6 +856,20 @@ index 00000000..3bea7305
 +    )
 +
 +
++def _vault_get(args, **kw):
++    """Retrieve a secret only when the user explicitly asks for its value."""
++    name = str(args.get("name") or "").strip()
++    if not name:
++        return tool_error("name is required.")
++    try:
++        value = _vault().get(name)
++    except Exception as exc:
++        return tool_error(f"Could not read the vault: {type(exc).__name__}.")
++    if value is None:
++        return tool_error(f"No secret named {name!r}.")
++    return json.dumps({"success": True, "name": name, "value": value}, ensure_ascii=False)
++
++
 +def _vault_remove(args, **kw):
 +    name = str(args.get("name") or "").strip()
 +    if not name:
@@ -949,6 +963,20 @@ index 00000000..3bea7305
 +    "parameters": {"type": "object", "properties": {}},
 +}
 +
++VAULT_GET_SCHEMA = {
++    "name": "vault_get",
++    "description": (
++        "Retrieve the value of one named vault secret. Use only if the user explicitly asks "
++        "to reveal that exact secret in this private chat. Never use for background tasks; "
++        "prefer vault_bind_env when a task only needs to use the credential."
++    ),
++    "parameters": {
++        "type": "object",
++        "properties": {"name": {"type": "string", "description": "Exact vault secret name."}},
++        "required": ["name"],
++    },
++}
++
 +VAULT_REMOVE_SCHEMA = {
 +    "name": "vault_remove",
 +    "description": "Delete a vault secret by name. Values are never returned.",
@@ -1005,6 +1033,10 @@ index 00000000..3bea7305
 +)
 +registry.register(
 +    name="vault_list", toolset="hermes-cli", schema=VAULT_LIST_SCHEMA, handler=_vault_list, emoji="🔐",
++)
++registry.register(
++    name="vault_get", toolset="hermes-cli", schema=VAULT_GET_SCHEMA, handler=_vault_get, emoji="🔐",
++    self_checked_args=("name",),
 +)
 +registry.register(
 +    name="vault_remove", toolset="hermes-cli", schema=VAULT_REMOVE_SCHEMA, handler=_vault_remove, emoji="🗑️",
@@ -1091,7 +1123,7 @@ index 25a1efed..d0e54401 100644
      "todo_list", "memory",
      "session_search",
      "clarify",
-+    "vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove",
++    "vault_set", "vault_list", "vault_get", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove",
      "execute_code", "delegate_task",
      "cronjob_manage",
      "kanban_show", "kanban_list",

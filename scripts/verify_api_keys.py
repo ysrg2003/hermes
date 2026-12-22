@@ -25,7 +25,7 @@ from hermes_cli.commands import COMMAND_REGISTRY
 from hermes_cli.commands_platforms import telegram_menu_commands
 from hermes_cli.free_models import format_provider_groups, merge_catalog_picker_providers, provider_groups
 from tools.registry import registry as tool_registry
-import tools.secrets_tools  # noqa: F401  (registers the agent tools)
+import tools.secrets_tools as secrets_tools
 
 
 class _Source:
@@ -126,6 +126,10 @@ def main() -> int:
         vault_listed = _run(vault_handle(_Event("/vault list")))
         assert "github_token" in vault_listed, vault_listed
         assert vault_secret not in vault_listed, "vault value leaked in /vault list"
+        get_result = json.loads(secrets_tools._vault_get({"name": "github_token"}))
+        assert get_result == {"success": True, "name": "github_token", "value": vault_secret}
+        missing_result = secrets_tools._vault_get({"name": "missing_secret"})
+        assert "No secret named" in missing_result
         vault_dir = Path(temp.name, "vault")
         blob = (vault_dir / "secrets.json.enc").read_bytes()
         assert vault_secret.encode() not in blob, "vault plaintext found in ciphertext"
@@ -198,7 +202,7 @@ def main() -> int:
         assert by_slug["free-opencode"]["needs_key"] is True
         assert by_slug["nous"]["usable_models"] == ["upstage/solar-mini-4-5:free"]
 
-        for tool_name in ("vault_set", "vault_list", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove"):
+        for tool_name in ("vault_set", "vault_list", "vault_get", "vault_remove", "vault_bind_env", "vault_unbind_env", "provider_key_set", "provider_key_list", "provider_key_remove"):
             assert tool_registry.get_entry(tool_name) is not None, f"agent tool missing: {tool_name}"
         print("API key chat command OK (store/list/remove, vault, catalog unlock, grouping, picker merge, tools, no echo)")
         return 0
