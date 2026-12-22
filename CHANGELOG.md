@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — one-turn vault disclosure authorization
+
+- Require an explicit request in the current message before revealing a named vault value; ambiguous follow-ups no longer inherit permission from earlier turns.
+- Clarify that `/vault list` exposes names only and that values from prior disclosures must not be repeated from conversation history.
+
 ## Unreleased — Telegram vault tool availability
 
 - Register vault and provider-key agent tools under a dedicated configurable `secrets` toolset, and enable/verify it on Telegram after restoring persisted configuration.

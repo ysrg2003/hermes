@@ -970,8 +970,11 @@ index 00000000..3bea7305
 +VAULT_GET_SCHEMA = {
 +    "name": "vault_get",
 +    "description": (
-+        "Retrieve one named vault value only if the user explicitly asks to reveal that exact value "
-+        "in this private chat. Do not use just to perform a task; prefer vault_bind_env."
++        "Retrieve one named vault value only when the user's CURRENT message explicitly asks to reveal "
++        "that exact value in this private chat. Authorization is per-message and per-secret: a prior "
++        "reveal request, prior assistant disclosure, or ambiguous follow-up (such as 'what about tert?') "
++        "does not authorize repeating the value; ask for confirmation instead. Never retrieve values just "
++        "to perform a task; prefer vault_bind_env."
 +    ),
 +    "parameters": {
 +        "type": "object",
