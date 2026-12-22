@@ -20,6 +20,12 @@ import export_provider_keys
 
 
 class FreeModelPolicyTests(unittest.TestCase):
+    def test_native_nous_portal_is_not_excluded_from_model_picker(self):
+        excluded = configure_free_catalog.excluded_builtin_providers(
+            ["openai", "nous", "nous-portal", "nousresearch"]
+        )
+        self.assertEqual(excluded, ["openai"])
+
     def test_provider_policies_distinguish_api_keys_from_other_auth(self):
         policies = free_models.PROVIDER_POLICIES
         self.assertFalse(policies["kilocode"]["api_key_required"])

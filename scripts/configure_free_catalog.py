@@ -54,6 +54,14 @@ def load_catalog(path: Path) -> dict[str, Any]:
     return catalog
 
 
+def excluded_builtin_providers(provider_registry) -> list[str]:
+    """Hide other built-ins from the free picker, but keep Hermes' own Nous Portal."""
+    return [
+        str(provider) for provider in provider_registry
+        if str(provider).lower() not in {"nous", "nous-portal", "nousresearch"}
+    ]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--catalog", default="free-models.json")
@@ -126,15 +134,17 @@ def main() -> int:
     try:
         from hermes_cli.auth import PROVIDER_REGISTRY
 
-        excluded = list(PROVIDER_REGISTRY)
+        # Nous Portal is a first-party Hermes provider, not part of the
+        # external free-model allowlist. Keep it available in /model.
+        excluded = excluded_builtin_providers(PROVIDER_REGISTRY)
     except Exception:
         excluded = [
             "openai", "anthropic", "azure", "bedrock", "vertex", "google", "gemini",
             "openrouter", "kilocode", "opencode-zen", "opencode-go",
             "xai", "deepseek", "zai", "minimax", "kimi-coding", "qwen", "ollama",
             "lmstudio", "novita", "fireworks", "together", "perplexity", "cowrite",
-            "nous", "nousresearch",
         ]
+        excluded = excluded_builtin_providers(excluded)
     model_catalog = config.get("model_catalog")
     if not isinstance(model_catalog, dict):
         model_catalog = {}

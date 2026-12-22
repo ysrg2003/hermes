@@ -25,6 +25,14 @@ index 99f75a4e..b3fd38d1 100644
 +        async def _guarded_model_selected(chat_id: str, model_id: str, provider_slug: str) -> str:
 +            row = next((p for p in providers if str(p.get("slug") or "") == provider_slug), None)
 +            usable = {str(m) for m in (row.get("usable_models") or [])} if row else set()
++            if (
++                row and row.get("setup_action") and provider_slug == "free-cloudflare"
++                and not os.environ.get("CLOUDFLARE_ACCOUNT_ID")
++            ):
++                return (
++                    "أضف CLOUDFLARE_ACCOUNT_ID كمتغير Actions غير سري في إعدادات المستودع، "
++                    "ثم أعد تشغيل Hermes قبل إضافة مفتاح Cloudflare."
++                )
 +            if row and row.get("needs_key") and model_id in set(row.get("models") or []):
 +                from gateway.slash_commands_keys import API_KEYS, normalize_provider
 +
@@ -38,6 +46,15 @@ index 99f75a4e..b3fd38d1 100644
 +                return (
 +                    f"لا يوجد مفتاح محفوظ لـ {label}. أرسل المفتاح كرسالتك التالية؛ "
 +                    "سأحفظه بأمان وأختبر النماذج المجانية ثم أعرض ما يعمل فقط."
++                    + (
++                        " قبل ذلك أو بعده، أضف CLOUDFLARE_ACCOUNT_ID كمتغير Actions في إعدادات المستودع."
++                        if provider == "cloudflare" else ""
++                    )
++                )
++            if row and row.get("setup_action") and provider_slug == "free-cloudflare":
++                return (
++                    "تم إعداد بيانات Cloudflare، لكن لا توجد نماذج مجانية متحققة حاليًا. "
++                    "حدّث الفهرس لاحقًا واختر Cloudflare مجددًا بعد نجاح الاختبار المباشر."
 +                )
 +            if not row or model_id not in usable:
 +                return "هذا النموذج غير موجود في الفهرس المجاني المتحقق حاليًا. حدّث قائمة النماذج ثم حاول مجددًا."
@@ -70,7 +87,7 @@ index 99f75a4e..b3fd38d1 100644
 +                group_lines.append("Free models by provider (live catalog, refreshed daily):")
 +                group_lines.extend(format_provider_groups(groups, display_provider))
 +                group_lines.append("")
-+                group_lines.append("Only models that passed the live chat check are selectable; unkeyed providers let you add a key and test their free candidates.")
++                group_lines.append("External models are selectable only after a live check; Nous Portal stays native, and unkeyed providers can be configured here.")
 +        except Exception:
 +            group_lines = []
 +
@@ -116,9 +133,9 @@ index 00000000..ed963a9c
 @@ -0,0 +1,247 @@
 +"""Free-model catalog helpers for /model.
 +
-+The catalog is regenerated daily by scripts/free_models.py.  /model must never
-+show a paid or unverified model: filter every provider row down to the free,
-+live-verified entries whose required credentials are available before rendering or picking.
++The catalog is regenerated daily by scripts/free_models.py. External providers
++are restricted to free, live-verified entries with available credentials.
++Nous Portal is a first-party Hermes OAuth provider and retains its native model list.
 +"""
 +from __future__ import annotations
 +
@@ -167,14 +184,20 @@ index 00000000..ed963a9c
 +    return ids
 +
 +
++def _is_nous_portal_row(row: dict[str, Any]) -> bool:
++    """Nous Portal is a first-party Hermes OAuth provider, not an API-key catalog row."""
++    slug = str(row.get("slug") or "").lower()
++    return slug in {"nous", "nous-portal", "nousresearch"}
++
++
 +def filter_provider_rows(rows: list[dict[str, Any]], *, usable_only: bool = True) -> list[dict[str, Any]]:
-+    """Keep only live-verified free models with their required credentials."""
++    """Keep verified external free models and the native Nous Portal provider."""
 +    allowed = free_model_ids(usable_only=usable_only)
-+    if not allowed:
-+        # No verified catalog: show nothing rather than silently exposing paid models.
-+        return []
 +    out: list[dict[str, Any]] = []
 +    for row in rows:
++        if _is_nous_portal_row(row):
++            out.append(dict(row))
++            continue
 +        models = [str(model) for model in (row.get("models") or []) if str(model) in allowed]
 +        if not models:
 +            continue
@@ -200,9 +223,7 @@ index 00000000..ed963a9c
 +    Candidate counts remain visible without credentials, but model IDs are
 +    included only after a successful live probe with available credentials.
 +    """
-+    catalog = load_catalog()
-+    if not catalog:
-+        return []
++    catalog = load_catalog() or {}
 +    candidate_counts = catalog.get("free_candidate_counts") or {}
 +    candidate_samples = catalog.get("free_candidate_model_samples") or {}
 +    policies = catalog.get("provider_policies") or {}
@@ -224,6 +245,17 @@ index 00000000..ed963a9c
 +            "candidate_count": candidate_count,
 +            "requires_key": bool(policy.get("api_key_required")),
 +            "api_key_env": str(policy.get("api_key_env") or ""),
++        }
++    if "cloudflare" not in groups:
++        groups["cloudflare"] = {
++            "provider": "cloudflare",
++            "label": PROVIDER_LABELS["cloudflare"],
++            "models": [],
++            "usable": [],
++            "candidate_models": [],
++            "candidate_count": 0,
++            "requires_key": True,
++            "api_key_env": "CLOUDFLARE_API_TOKEN",
 +        }
 +    for item in catalog.get("models") or []:
 +        if (
@@ -276,7 +308,9 @@ index 00000000..ed963a9c
 +        candidates = max(0, int(group.get("candidate_count") or 0))
 +        status = f"{candidates} free candidates; {usable} live-verified"
 +        env_name = str(group.get("api_key_env") or "")
-+        if group.get("requires_key") and not os.environ.get(env_name):
++        if provider == "cloudflare" and not os.environ.get(env_name) and not candidates:
++            status += "; select the setup entry to add a token and discover models"
++        elif group.get("requires_key") and not os.environ.get(env_name):
 +            status += "; select a candidate to securely add the provider key and test it"
 +        elif candidates and not usable:
 +            status += "; no candidates passed the live probe"
@@ -306,14 +340,11 @@ index 00000000..ed963a9c
 +
 +
 +def merge_catalog_picker_providers(providers: list[dict[str, Any]]) -> list[dict[str, Any]]:
-+    """Add live-verified free catalog providers whose credentials are available.
++    """Add verified free catalog models, Nous Portal, and Cloudflare setup.
 +
-+    Rows are restricted to providers with a successful live inference probe and
-+    available credentials, so the picker never presents locked or untested models.
++    External models require a successful live inference probe and credentials.
++    The built-in Nous OAuth row and Cloudflare setup action are separate cases.
 +    """
-+    catalog = load_catalog()
-+    if not catalog:
-+        return []
 +    groups = provider_groups()
 +    out = filter_provider_rows(providers)
 +    if not groups:
@@ -329,6 +360,9 @@ index 00000000..ed963a9c
 +        models = verified_models
 +        if not models and needs_key:
 +            models = [str(m) for m in (group.get("candidate_models") or [])]
++        setup_action = provider == "cloudflare" and not models
++        if setup_action:
++            models = ["cloudflare:configure"]
 +        if not provider or not models:
 +            continue
 +        row = _picker_row_for(out, provider)
@@ -336,6 +370,8 @@ index 00000000..ed963a9c
 +            row = {
 +                "slug": f"free-{provider}",
 +                "name": (
++                    f"{group.get('label') or provider} (configure access to discover free models)"
++                    if setup_action else
 +                    f"{group.get('label') or provider} (key needed to test "
 +                    f"{group.get('candidate_count', 0)} free models)"
 +                    if needs_key else (group.get("label") or provider)
@@ -345,6 +381,7 @@ index 00000000..ed963a9c
 +                "is_user_defined": True,
 +                "usable_models": usable,
 +                "needs_key": needs_key,
++                "setup_action": setup_action,
 +                "candidate_count": group.get("candidate_count", 0),
 +                "is_current": False,
 +            }
@@ -354,8 +391,11 @@ index 00000000..ed963a9c
 +            row["total_models"] = len(models)
 +            row["usable_models"] = usable
 +            row["needs_key"] = needs_key
++            row["setup_action"] = setup_action
 +            row["candidate_count"] = group.get("candidate_count", 0)
 +            row["name"] = (
++                f"{group.get('label') or provider} (configure access to discover free models)"
++                if setup_action else
 +                f"{group.get('label') or provider} (key needed to test "
 +                f"{group.get('candidate_count', 0)} free models)"
 +                if needs_key else (group.get("label") or row.get("name") or provider)

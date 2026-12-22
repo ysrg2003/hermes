@@ -37,8 +37,8 @@ index 1091fd74..a701c504 100644
      CommandDef("vault", "Store or manage arbitrary secrets from chat (/vault set <name> [value])", "Info",
                 gateway_only=True, args_hint="[set|list|remove|env|unenv] <name> [value]",
                 busy_policy="dispatch", desktop="messaging"),
-+    CommandDef("tutorial", "Optional setup guide for model and account connections", "Info",
-+               gateway_only=True, args_hint="[start|status]", busy_policy="dispatch",
++    CommandDef("tutorial", "Optional button-guided setup for login and model providers", "Info",
++               gateway_only=True, args_hint="[start]", busy_policy="dispatch",
 +               desktop="messaging"),
      CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
                 args_hint="[topup|upgrade]", subcommands=("topup", "upgrade")),
@@ -61,37 +61,236 @@ index 00000000..5f62b119
 --- /dev/null
 +++ b/gateway/slash_commands_tutorial.py
 @@ -0,0 +1,33 @@
-+"""Safe optional onboarding for account and model integrations."""
++"""Interactive, safe onboarding for Hermes and supported model providers."""
 +from __future__ import annotations
 +
++import logging
++import os
 +from typing import Any
++
++logger = logging.getLogger(__name__)
++
++
++class _TutorialCommandEvent:
++    def __init__(self, source: Any, command: str, args: str = "") -> None:
++        self.source = source
++        self.text = f"/{command}" + (f" {args}" if args else "")
++        self.content = self.text
++        self._args = args
++
++    def get_command_args(self) -> str:
++        return self._args
 +
 +
 +class GatewayTutorialCommandsMixin:
-+    async def _handle_tutorial_command(self, event: Any) -> str:
-+        """Explain the supported onboarding flows without collecting account passwords."""
++    async def _tutorial_send_picker(self, event: Any, title: str, choices: list[dict[str, str]], callback) -> bool:
++        source = event.source
++        adapter = self._delivery_adapter_for(source)
++        if adapter is None or getattr(type(adapter), "send_choice_picker", None) is None:
++            return False
++        from gateway.approval_actor import opener_authority
++
++        callback.prompt_authority = opener_authority(event)
++        try:
++            result = await adapter.send_choice_picker(
++                chat_id=source.chat_id,
++                title=title,
++                choices=choices,
++                session_key=self._session_key_for_source(source),
++                on_choice_selected=callback,
++                metadata=self._reply_metadata(event),
++            )
++            return bool(getattr(result, "success", False))
++        except Exception:
++            logger.warning("tutorial choice picker failed", exc_info=True)
++            return False
++
++    async def _tutorial_send(self, event: Any, chat_id: str, text: str) -> None:
++        adapter = self._delivery_adapter_for(event.source)
++        if adapter is None:
++            return
++        result = await adapter.send(chat_id, text, metadata=self._reply_metadata(event))
++        if not getattr(result, "success", False):
++            logger.warning("tutorial message delivery failed: %s", getattr(result, "error", "unknown error"))
++
++    async def _tutorial_open_models(self, event: Any, chat_id: str) -> None:
++        model_event = _TutorialCommandEvent(event.source, "model")
++        response = await self._handle_model_command(model_event)
++        if response:
++            await self._tutorial_send(event, chat_id, str(response))
++
++    async def _tutorial_models_step(self, event: Any, chat_id: str) -> None:
++        async def selected(selected_chat: str, action: str) -> str:
++            if action == "open_models":
++                await self._tutorial_open_models(event, selected_chat)
++                return "فتحت قائمة النماذج؛ اختر مزودًا أو نموذجًا للمتابعة."
++            if action == "services":
++                await self._tutorial_send(
++                    event, selected_chat,
++                    "Google AI Studio يفعّل نماذج Gemini فقط، ولا يمنح وصولًا إلى Gmail أو Workspace. "
++                    "لا يوجد في هذا النشر موصل OAuth لخدمات Google أو GitHub. لا ترسل كلمات المرور أو رموز التحقق. "
++                    "بعد تهيئة موصل رسمي وموافقتك، يمكن متابعة الربط من خلاله.",
++                )
++                await self._tutorial_finish_step(
++                    event, selected_chat,
++                    "هذه خطوة توضيحية: موصل Google Workspace/GitHub غير مهيأ هنا. "
++                    "يمكنك فتح قائمة النماذج أو إنهاء المرشد.",
++                )
++                return "هذه الخدمات غير مهيأة في هذا النشر."
++            if action in {"nous", "kilocode"}:
++                await self._tutorial_open_models(event, selected_chat)
++                return "اختر Nous Portal أو Kilo من قائمة /model."
++            if action not in {"cloudflare", "google", "openrouter", "opencode"}:
++                return "هذا الخيار غير معروف. ابدأ الدليل من جديد عبر /tutorial."
++            if action == "cloudflare" and not os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
++                await self._tutorial_send(
++                    event, selected_chat,
++                    "الخطوة الأولى لـ Cloudflare: أضف CLOUDFLARE_ACCOUNT_ID كمتغير Actions غير سري "
++                    "في إعدادات المستودع، ثم أعد تشغيل سير العمل. بعد عودة البوت افتح /tutorial "
++                    "واضغط Cloudflare مجددًا؛ لن أطلب المفتاح قبل توفر الحساب للتحقق منه.",
++                )
++                return "أضف CLOUDFLARE_ACCOUNT_ID وأعد تشغيل سير العمل أولًا."
++            from gateway.slash_commands_keys import API_KEYS
++            from hermes_cli.config_env_routing import read_env_setting
++
++            env_name = API_KEYS[action][0]
++            saved_key = os.environ.get(env_name) or read_env_setting(env_name)
++            if saved_key:
++                if action == "cloudflare" and not os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
++                    await self._tutorial_send(
++                        event, selected_chat,
++                        "مفتاح Cloudflare محفوظ بالفعل. أضف متغير Actions غير سري باسم "
++                        "CLOUDFLARE_ACCOUNT_ID ثم أعد فتح /model.",
++                    )
++                    return "يلزم إعداد CLOUDFLARE_ACCOUNT_ID."
++                await self._tutorial_open_models(event, selected_chat)
++                return "المفتاح محفوظ؛ فتحت قائمة النماذج."
++            command_event = _TutorialCommandEvent(event.source, "key", action)
++            response = await self._handle_key_command(command_event)
++            if response:
++                await self._tutorial_send(event, selected_chat, str(response))
++            await self._tutorial_key_next_step(event, selected_chat, action)
++            return "بدأت إعداد المفتاح بأمان؛ أرسل قيمته فقط في هذه المحادثة الخاصة."
++
++        choices = [
++            {"value": "nous", "label": "Nous Portal — نماذج Hermes"},
++            {"value": "kilocode", "label": "Kilo — مجاني بلا مفتاح"},
++            {"value": "cloudflare", "label": "Cloudflare Workers AI"},
++            {"value": "google", "label": "Google AI Studio / Gemini"},
++            {"value": "openrouter", "label": "OpenRouter"},
++            {"value": "opencode", "label": "OpenCode Zen"},
++            {"value": "open_models", "label": "افتح قائمة /model"},
++            {"value": "services", "label": "Google Workspace أو GitHub"},
++        ]
++        sent = await self._tutorial_send_picker(
++            event,
++            "الخطوة 2 من 3 — اختر المزود. سأشغّل لك أمر الإعداد المناسب عند الضغط. "
++            "Cloudflare يحتاج أيضًا متغير CLOUDFLARE_ACCOUNT_ID في إعدادات Actions.",
++            choices,
++            selected,
++        )
++        if not sent:
++            await self._tutorial_send(
++                event, chat_id,
++                "الخطوة 2 من 3 — اختر: Nous Portal أو Kilo عبر /model، أو أضف مفتاح المزود عبر "
++                "/key cloudflare أو /key google أو /key openrouter أو /key opencode. "
++                "Cloudflare يحتاج أيضًا متغير Actions باسم CLOUDFLARE_ACCOUNT_ID.",
++            )
++
++    async def _tutorial_finish_step(self, event: Any, chat_id: str, title: str) -> None:
++        async def selected(selected_chat: str, action: str) -> str:
++            if action == "open_models":
++                await self._tutorial_open_models(event, selected_chat)
++                return "فتحت قائمة النماذج؛ اختر النموذج الذي اجتاز الاختبار."
++            if action == "finish":
++                await self._tutorial_send(event, selected_chat, "اكتمل الدليل. يمكنك العودة إليه في أي وقت عبر /tutorial.")
++                return "انتهى الدليل."
++            return "اختر فتح قائمة النماذج أو إنهاء الدليل."
++
++        sent = await self._tutorial_send_picker(
++            event,
++            title,
++            [
++                {"value": "open_models", "label": "افتح قائمة النماذج"},
++                {"value": "finish", "label": "أنهِ الدليل الآن"},
++            ],
++            selected,
++        )
++        if not sent:
++            await self._tutorial_send(
++                event, chat_id,
++                "اكتب /model لفتح قائمة النماذج، أو /tutorial للعودة إلى المرشد.",
++            )
++
++    async def _tutorial_key_next_step(self, event: Any, chat_id: str, provider: str) -> None:
++        title = (
++            "الخطوة 3 من 3 — أرسل المفتاح في الرسالة التالية فقط. بعد تأكيد الحفظ، "
++            "اضغط «افتح قائمة النماذج» لرؤية النماذج المجانية التي اجتازت الاختبار المباشر."
++        )
++        if provider == "cloudflare":
++            title += " يلزم أيضًا متغير Actions غير سري باسم CLOUDFLARE_ACCOUNT_ID."
++        await self._tutorial_finish_step(
++            event, chat_id,
++            title,
++        )
++
++    async def _handle_tutorial_command(self, event: Any) -> str | None:
++        """Start the interactive onboarding; each tap invokes the same handler as a typed command."""
 +        source = getattr(event, "source", None)
-+        if source is not None:
-+            platform = str(getattr(getattr(source, "platform", None), "value", getattr(source, "platform", ""))).lower()
-+            chat_type = getattr(source, "chat_type", None)
-+            if platform in {"ntfy", "raft", "a2a"} or chat_type not in {"dm", "private"}:
-+                return "لإعداد الحسابات بأمان، افتح محادثة خاصة مع البوت ثم أرسل /tutorial."
++        if source is None:
++            return "ابدأ الدليل من محادثة خاصة مع البوت عبر /tutorial."
++        platform = str(getattr(getattr(source, "platform", None), "value", getattr(source, "platform", ""))).lower()
++        chat_type = getattr(source, "chat_type", None)
++        if platform in {"ntfy", "raft", "a2a"} or chat_type not in {"dm", "private"}:
++            return "لإعداد الحسابات بأمان، افتح محادثة خاصة مع البوت ثم أرسل /tutorial."
 +
-+        args = str(event.get_command_args() or "").strip().lower()
-+        if args and args not in {"start", "status", "help", "tutorial", "setup"}:
-+            return "الاستخدام: /tutorial أو /login tutorial لعرض دليل الإعداد الاختياري."
++        async def selected(chat_id: str, action: str) -> str:
++            if action == "start":
++                async def login_choice(selected_chat: str, login_action: str) -> str:
++                    if login_action == "login":
++                        result = await self._handle_login_command(event)
++                        if result:
++                            await self._tutorial_send(event, selected_chat, str(result))
++                    await self._tutorial_models_step(event, selected_chat)
++                    return "بدأ تسجيل الدخول." if login_action == "login" else "تخطيت تسجيل الدخول."
 +
++                sent = await self._tutorial_send_picker(
++                    event,
++                    "الخطوة 1 من 3 — سجّل الدخول إلى Nous Portal لتفعيل حساب Hermes. "
++                    "لن نطلب كلمة مرور Google أو GitHub.",
++                    [
++                        {"value": "login", "label": "ابدأ تسجيل الدخول /login"},
++                        {"value": "skip", "label": "تخطَّ هذه الخطوة"},
++                    ],
++                    login_choice,
++                )
++                if not sent:
++                    await self._tutorial_send(
++                        event, chat_id,
++                        "الخطوة 1 من 3 — سجّل الدخول عبر /login، أو تخطَّ إلى المزودين بكتابة /model.",
++                    )
++                return "فتحت الخطوة الأولى."
++            if action == "skip_login":
++                await self._tutorial_models_step(event, chat_id)
++                return "انتقلت إلى إعداد المزود."
++            return "اضغط «ابدأ» لبدء الدليل، أو أرسل /tutorial مجددًا."
++
++        sent = await self._tutorial_send_picker(
++            event,
++            "مرحبًا بك في مرشد إعداد Hermes. سنمشي خطوة بخطوة، ويمكنك تخطي أي خطوة. "
++            "اضغط «ابدأ» لفتح خطوة تسجيل الدخول، ثم نختار المزود وننفذ الإعداد لك.",
++            [
++                {"value": "start", "label": "ابدأ الإعداد السريع"},
++                {"value": "skip_login", "label": "تخطَّ تسجيل الدخول"},
++            ],
++            selected,
++        )
++        if sent:
++            return None
 +        return (
-+            "دليل الإعداد الاختياري — ابدأ بـ /login لتسجيل حساب Nous؛ هذا لا يسجّل دخول Google.\n\n"
-+            "1. Gemini / Google AI Studio: أرسل /key google، ثم أرسل مفتاح Gemini API في رسالتك التالية. "
-+            "هذا يفعّل نماذج Gemini فقط، وليس Gmail أو Google Workspace.\n"
-+            "2. Google Workspace: لا ترسل كلمة مرور Google إلى المحادثة أو الخزنة. يلزم موصل OAuth "
-+            "مهيأ وموافقة Google على الصلاحيات المطلوبة؛ تسجيل دخول المتصفح وحده لا يمنح وصول API "
-+            "إلى Gmail أو Drive أو Calendar. هذا النشر لا يهيئ موصل Workspace أو شاشة OAuth تفاعلية.\n"
-+            "3. GitHub: اطلب في المحادثة «اربط GitHub». استخدم موصل OAuth إن كان مهيأ؛ وإلا سيُطلب "
-+            "رمز وصول محدود الصلاحيات عبر الخزنة المشفرة، وليس كلمة مرور حسابك.\n\n"
-+            "4. Cloudflare Workers AI: اضبط CLOUDFLARE_ACCOUNT_ID كمتغير Actions، ثم أرسل /key cloudflare "
-+            "واتبع التعليمات لإضافة API token. الرصيد المجاني 10,000 Neurons يوميًا مشترك للحساب؛ "
-+            "قد تُفرض رسوم عند تجاوز الرصيد في الحسابات المدفوعة.\n\n"
-+            "لن أخزن كلمة مرور Google أو GitHub، ولن أدّعي ربط خدمة قبل نجاح التفويض والتحقق منها."
++            "مرشد إعداد Hermes خطوة بخطوة:\n"
++            "1. تسجيل دخول Nous Portal: /login\n"
++            "2. اختيار Nous Portal أو Kilo المجاني: /model\n"
++            "3. إعداد مفاتيح Google أو Cloudflare: /key google أو /key cloudflare\n"
++            "أرسل /tutorial من Telegram للحصول على الأزرار. لا ترسل كلمات مرور Google أو GitHub."
 +        )

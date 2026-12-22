@@ -9,11 +9,12 @@
 - Refuse model selection/configuration when the checked-in pricing and availability snapshot is older than 36 hours.
 - Restrict Kilo to the two requested free Nemotron models; query other supported providers only when their Actions API key is configured, then include only free models that pass a live chat probe.
 - Pass configured provider credentials to model selection, runtime configuration, and `/model`; reject pinned models unless they are currently verified and usable.
-- Prefer Nemotron 3 Ultra, then Nemotron 3.5 Super VL, and keep unverified, unavailable-key, paid, and untested Nous OAuth models out of `/model`.
+- Prefer Nemotron 3 Ultra, then Nemotron 3.5 Super VL, while retaining Hermes' native Nous Portal provider and authenticated models in `/model`.
 - Show free-candidate counts for other providers and allow users to add a provider key through private chat; persist it securely, refresh the provider catalog, and expose only models that pass live probes.
 - Remove NVIDIA and Groq as supported model providers; add Google AI Studio Gemini free-tier discovery, key capture, catalog verification, and runtime configuration.
-- Add an optional `/tutorial` and `/login tutorial` onboarding guide, surface it in the welcome notice and Telegram command menu, and document the OAuth prerequisites and password-handling boundaries for Google Workspace/GitHub.
+- Add an optional button-driven `/tutorial` and `/login tutorial` guide, with each step invoking the existing login, key, or model command handler.
 - Add Cloudflare Workers AI discovery and live verification for account models available under its shared free daily Neuron allowance; exclude models requiring paid billing and document token/account-ID setup and quota limits.
+- Keep Cloudflare Workers AI visible in `/model` with an explicit setup action even when its account has not discovered free models yet.
 
 ## Unreleased — one-turn vault disclosure authorization
 

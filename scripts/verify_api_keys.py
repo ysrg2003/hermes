@@ -15,6 +15,7 @@ import os
 import stat
 import sys
 import tempfile
+import types
 from unittest import mock
 from pathlib import Path
 
@@ -58,12 +59,36 @@ class _Runner(GatewayTutorialCommandsMixin, GatewayKeyCommandsMixin, GatewayVaul
     def __init__(self) -> None:
         self._key_pending: dict = {}
         self._vault_pending: dict = {}
+        self.adapter = None
+
+    def _delivery_adapter_for(self, source):
+        return self.adapter
+
+    def _session_key_for_source(self, source):
+        return "test-session"
+
+    def _reply_metadata(self, event):
+        return None
 
     def _key_allowed(self, source) -> bool:
         return True
 
     def _vault_allowed(self, source) -> bool:
         return True
+
+
+class _TutorialAdapter:
+    def __init__(self) -> None:
+        self.pickers = []
+        self.messages = []
+
+    async def send_choice_picker(self, **kwargs):
+        self.pickers.append(kwargs)
+        return types.SimpleNamespace(success=True)
+
+    async def send(self, chat_id, text, metadata=None):
+        self.messages.append((chat_id, text))
+        return types.SimpleNamespace(success=True)
 
 
 def _run(coro):
@@ -131,10 +156,44 @@ def main() -> int:
         tutorial = GatewayTutorialCommandsMixin._handle_tutorial_command.__get__(runner, GatewayTutorialCommandsMixin)
         tutorial_text = _run(tutorial(_Event("/tutorial")))
         assert "/login" in tutorial_text and "/key google" in tutorial_text, tutorial_text
-        assert "لا ترسل كلمة مرور Google" in tutorial_text, tutorial_text
+        assert "لا ترسل كلمات مرور Google أو GitHub" in tutorial_text, tutorial_text
         login_tutorial = GatewayLoginCommandsMixin._handle_login_command.__get__(runner, GatewayLoginCommandsMixin)
         login_tutorial_text = _run(login_tutorial(_Event("/login tutorial")))
         assert login_tutorial_text == tutorial_text, login_tutorial_text
+
+        # The guide is an actual guided flow: a button advances to login, and
+        # the provider button invokes the same secure /key handler as a typed command.
+        runner.adapter = _TutorialAdapter()
+
+        async def fake_login(event):
+            return "LOGIN FLOW STARTED"
+
+        runner._handle_login_command = fake_login
+        with mock.patch("gateway.approval_actor.opener_authority", return_value=None):
+            assert _run(tutorial(_Event("/tutorial"))) is None
+            welcome = runner.adapter.pickers[-1]
+            assert {choice["value"] for choice in welcome["choices"]} == {"start", "skip_login"}
+            _run(welcome["on_choice_selected"](_Source.chat_id, "start"))
+            login_step = runner.adapter.pickers[-1]
+            assert "الخطوة 1 من 3" in login_step["title"]
+            _run(login_step["on_choice_selected"](_Source.chat_id, "login"))
+            assert any("LOGIN FLOW STARTED" in text for _, text in runner.adapter.messages)
+            provider_step = runner.adapter.pickers[-1]
+            assert "cloudflare" in {choice["value"] for choice in provider_step["choices"]}
+            saved_cf_key = os.environ.pop("CLOUDFLARE_API_TOKEN", None)
+            saved_cf_account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+            os.environ["CLOUDFLARE_ACCOUNT_ID"] = "test-account"
+            try:
+                _run(provider_step["on_choice_selected"](_Source.chat_id, "cloudflare"))
+            finally:
+                if saved_cf_key is not None:
+                    os.environ["CLOUDFLARE_API_TOKEN"] = saved_cf_key
+                if saved_cf_account_id is None:
+                    os.environ.pop("CLOUDFLARE_ACCOUNT_ID", None)
+                else:
+                    os.environ["CLOUDFLARE_ACCOUNT_ID"] = saved_cf_account_id
+            assert runner._key_pending, "Cloudflare tutorial button did not invoke /key"
+            assert "CLOUDFLARE_ACCOUNT_ID" in runner.adapter.pickers[-1]["title"]
 
         # Unbound calls keep the test independent of GatewayRunner construction.
         handle = GatewayKeyCommandsMixin._handle_key_command.__get__(runner, GatewayKeyCommandsMixin)
@@ -307,9 +366,11 @@ def main() -> int:
         merged = merge_catalog_picker_providers(fake_providers)
         by_slug = {p["slug"]: p for p in merged}
         assert len(by_slug) == len(merged), "duplicate picker provider rows"
-        assert set(by_slug) == {"free-kilocode"}, by_slug
+        assert {"free-kilocode", "nous", "free-cloudflare"}.issubset(by_slug), by_slug
         assert by_slug["free-kilocode"]["models"] == ["kilo-auto/free"]
         assert set(by_slug["free-kilocode"]["usable_models"]) == {"kilo-auto/free"}
+        assert by_slug["nous"]["models"] == ["upstage/solar-mini-4-5:free"]
+        assert by_slug["free-cloudflare"]["setup_action"]
 
         # A keyed provider is included only when its API key is configured and
         # the catalog records a successful live probe.
