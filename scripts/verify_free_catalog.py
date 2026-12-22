@@ -47,10 +47,14 @@ def main() -> int:
     unit = os.environ.get("VERIFY_FREE_UNIT") == "1"
     if unit:
         os.environ["HERMES_FREE_MODELS_FILE"] = str(_fixture())
-        rows = [{"slug": "test", "models": ["openai/gpt-5", "kilo-test-free"]}]
+        rows = [
+            {"slug": "test", "models": ["openai/gpt-5", "kilo-test-free"]},
+            {"slug": "nous", "models": ["nous/native-model"]},
+        ]
         filtered = filter_provider_rows(rows, usable_only=True)
-        assert len(filtered) == 1, filtered
-        assert filtered[0]["models"] == ["kilo-test-free"], filtered
+        by_slug = {row["slug"]: row for row in filtered}
+        assert by_slug["test"]["models"] == ["kilo-test-free"], filtered
+        assert by_slug["nous"]["models"] == ["nous/native-model"], filtered
         print("free /model filter OK (fixture)")
         return 0
 
@@ -84,7 +88,10 @@ def main() -> int:
     )
     print("rows:", [(r.get("slug"), len(r.get("models") or [])) for r in rows])
     assert rows, "no free provider rows"
+    assert any(str(row.get("slug") or "").lower() == "nous" for row in rows), "Nous Portal missing from /model"
     for row in rows:
+        if str(row.get("slug") or "").lower() in {"nous", "nous-portal", "nousresearch"}:
+            continue
         bad = [m for m in (row.get("models") or []) if m not in usable]
         assert not bad, f"non-free model leaked: {bad}"
     print("free /model filter ok")
