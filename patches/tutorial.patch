@@ -1,0 +1,97 @@
+diff --git a/gateway/slash_commands.py b/gateway/slash_commands.py
+index 90bc5235..d077aeb3 100644
+--- a/gateway/slash_commands.py
++++ b/gateway/slash_commands.py
+@@ -34,6 +34,7 @@ from gateway.slash_commands_model import GatewayModelCommandsMixin
+ from gateway.slash_commands_session import GatewaySessionCommandsMixin
+ from gateway.slash_commands_keys import GatewayKeyCommandsMixin
+ from gateway.slash_commands_vault import GatewayVaultCommandsMixin
++from gateway.slash_commands_tutorial import GatewayTutorialCommandsMixin
+ from gateway.slash_commands_login import GatewayLoginCommandsMixin
+ from gateway.slash_commands_status import GatewayStatusCommandsMixin, history_unreadable
+ from hermes_cli.config import atomic_config_write, cfg_get
+@@ -197,6 +198,7 @@ def _local_audio_status_lines(source) -> list[str]:
+ class GatewaySlashCommandsMixin(
+     GatewayVaultCommandsMixin,
+     GatewayKeyCommandsMixin,
++    GatewayTutorialCommandsMixin,
+     GatewayLoginCommandsMixin,
+     GatewayModelCommandsMixin,
+     GatewaySessionCommandsMixin,
+diff --git a/gateway/slash_commands_login.py b/gateway/slash_commands_login.py
+index 1b930791..da27fc88 100644
+--- a/gateway/slash_commands_login.py
++++ b/gateway/slash_commands_login.py
+@@ -83,3 +83,5 @@ class GatewayLoginCommandsMixin:
+     async def _handle_login_command(self, event) -> str:
++        if str(event.get_command_args() or "").strip().lower() in {"tutorial", "setup"}:
++            return await self._handle_tutorial_command(event)
+         src = event.source
+         platform = str(getattr(src.platform, "value", src.platform)).lower()
+         paired_dm = (
+diff --git a/hermes_cli/commands.py b/hermes_cli/commands.py
+index 1091fd74..a701c504 100644
+--- a/hermes_cli/commands.py
++++ b/hermes_cli/commands.py
+@@ -317,5 +317,8 @@ COMMAND_REGISTRY: list[CommandDef] = [
+     CommandDef("vault", "Store or manage arbitrary secrets from chat (/vault set <name> [value])", "Info",
+                gateway_only=True, args_hint="[set|list|remove|env|unenv] <name> [value]",
+                busy_policy="dispatch", desktop="messaging"),
++    CommandDef("tutorial", "Optional setup guide for model and account connections", "Info",
++               gateway_only=True, args_hint="[start|status]", busy_policy="dispatch",
++               desktop="messaging"),
+     CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
+                args_hint="[topup|upgrade]", subcommands=("topup", "upgrade")),
+diff --git a/hermes_cli/commands_platforms.py b/hermes_cli/commands_platforms.py
+index 2b776a47..4e985bda 100644
+--- a/hermes_cli/commands_platforms.py
++++ b/hermes_cli/commands_platforms.py
+@@ -114,7 +114,7 @@ _TELEGRAM_PRIORITY_TIERS: dict[str, tuple[str, ...]] = {
+ # Order = rank: everyday, maintenance, mid-turn control, operational.
+ _TELEGRAM_MENU_PRIORITY = (
+     "help", "new", "stop", "status", "resume", "model",
+-    "login",
++    "login", "tutorial",
+     "key", "vault",
+     "debug", "restart", "update", "verbose",
+     "approve", "deny", "queue", "steer", "bg", "btw",
+diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutorial.py
+new file mode 100644
+index 00000000..5f62b119
+--- /dev/null
++++ b/gateway/slash_commands_tutorial.py
+@@ -0,0 +1,33 @@
++"""Safe optional onboarding for account and model integrations."""
++from __future__ import annotations
++
++from typing import Any
++
++
++class GatewayTutorialCommandsMixin:
++    async def _handle_tutorial_command(self, event: Any) -> str:
++        """Explain the supported onboarding flows without collecting account passwords."""
++        source = getattr(event, "source", None)
++        if source is not None:
++            platform = str(getattr(getattr(source, "platform", None), "value", getattr(source, "platform", ""))).lower()
++            chat_type = getattr(source, "chat_type", None)
++            if platform in {"ntfy", "raft", "a2a"} or chat_type not in {"dm", "private"}:
++                return "لإعداد الحسابات بأمان، افتح محادثة خاصة مع البوت ثم أرسل /tutorial."
++
++        args = str(event.get_command_args() or "").strip().lower()
++        if args and args not in {"start", "status", "help"}:
++            return "الاستخدام: /tutorial أو /login tutorial لعرض دليل الإعداد الاختياري."
++
++        return (
++            "دليل الإعداد الاختياري — ابدأ بـ /login لتسجيل حساب Nous؛ هذا لا يسجّل دخول Google.\n\n"
++            "1. Gemini / Google AI Studio: أرسل /key google، ثم أرسل مفتاح Gemini API في رسالتك التالية. "
++            "هذا يفعّل نماذج Gemini فقط، وليس Gmail أو Google Workspace.\n"
++            "2. Google Workspace: لا ترسل كلمة مرور Google إلى المحادثة أو الخزنة. يلزم موصل OAuth "
++            "مهيأ وموافقة Google على الصلاحيات المطلوبة؛ تسجيل دخول المتصفح وحده لا يمنح وصول API "
++            "إلى Gmail أو Drive أو Calendar. هذا النشر لا يهيئ موصل Workspace أو شاشة OAuth تفاعلية.\n"
++            "3. GitHub: اطلب في المحادثة «اربط GitHub». استخدم موصل OAuth إن كان مهيأ؛ وإلا سيُطلب "
++            "رمز وصول محدود الصلاحيات عبر الخزنة المشفرة، وليس كلمة مرور حسابك.\n\n"
++            "4. Cloudflare Workers AI: اضبط CLOUDFLARE_ACCOUNT_ID كمتغير Actions، ثم أرسل /key cloudflare "
++            "واتبع التعليمات لإضافة API token. الرصيد المجاني 10,000 Neurons يوميًا مشترك للحساب؛ "
++            "قد تُفرض رسوم عند تجاوز الرصيد في الحسابات المدفوعة.\n\n"
++            "لن أخزن كلمة مرور Google أو GitHub، ولن أدّعي ربط خدمة قبل نجاح التفويض والتحقق منها."
++        )

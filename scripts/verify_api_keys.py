@@ -15,11 +15,20 @@ import os
 import stat
 import sys
 import tempfile
+from unittest import mock
 from pathlib import Path
 
-from gateway.slash_commands_keys import GatewayKeyCommandsMixin
+public_repo = os.environ.get("PUBLIC_REPO")
+if public_repo:
+    sys.path.insert(0, str(Path(public_repo) / "scripts"))
+import free_models
+
+from gateway.slash_commands_keys import API_KEYS, GatewayKeyCommandsMixin
+from gateway.slash_commands_keys import normalize_provider
+from gateway.slash_commands_login import GatewayLoginCommandsMixin
 from gateway.run_busy import GatewayBusySessionMixin
 from gateway.slash_commands_vault import GatewayVaultCommandsMixin
+from gateway.slash_commands_tutorial import GatewayTutorialCommandsMixin
 from gateway.secrets_vault import SecretsVault
 from hermes_cli.commands import COMMAND_REGISTRY
 from hermes_cli.commands_platforms import telegram_menu_commands
@@ -45,7 +54,7 @@ class _Event:
         return self.content.split(None, 1)[1] if " " in self.content else ""
 
 
-class _Runner(GatewayKeyCommandsMixin, GatewayVaultCommandsMixin):
+class _Runner(GatewayTutorialCommandsMixin, GatewayKeyCommandsMixin, GatewayVaultCommandsMixin):
     def __init__(self) -> None:
         self._key_pending: dict = {}
         self._vault_pending: dict = {}
@@ -68,14 +77,50 @@ def main() -> int:
     assert "vault" in registry_names, "vault missing from COMMAND_REGISTRY"
     assert "key" in registry_names, "key missing from COMMAND_REGISTRY"
     assert "login" in registry_names, "login missing from COMMAND_REGISTRY"
+    assert "tutorial" in registry_names, "tutorial missing from COMMAND_REGISTRY"
+    assert normalize_provider("Google AI Studio") == "google"
+    assert normalize_provider("gemini") == "google"
+    assert normalize_provider("cloudflare") == "cloudflare"
+    assert normalize_provider("cloudflare-workers-ai") == "cloudflare"
+    assert API_KEYS["cloudflare"] == ("CLOUDFLARE_API_TOKEN", "Cloudflare Workers AI")
+    assert normalize_provider("nvidia") is None
+    assert normalize_provider("groq") is None
+    saved_account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+    os.environ.pop("CLOUDFLARE_ACCOUNT_ID", None)
+    try:
+        assert GatewayKeyCommandsMixin._test_api_key(
+            _Runner(), "cloudflare", "test-token"
+        )[1].startswith("CLOUDFLARE_ACCOUNT_ID is unset")
+        os.environ["CLOUDFLARE_ACCOUNT_ID"] = "test-account"
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.status = 200
+        response.read.return_value = b"{}"
+        with mock.patch("gateway.slash_commands_keys.urllib.request.urlopen", return_value=response) as urlopen:
+            ok, detail = GatewayKeyCommandsMixin._test_api_key(
+                _Runner(), "cloudflare", "test-token"
+            )
+        assert ok and "HTTP 200" in detail
+        request = urlopen.call_args.args[0]
+        assert request.full_url == "https://api.cloudflare.com/client/v4/accounts/test-account/ai/models/search"
+        assert request.get_header("Authorization") == "Bearer test-token"
+        assert "test-token" not in detail
+    finally:
+        if saved_account_id is None:
+            os.environ.pop("CLOUDFLARE_ACCOUNT_ID", None)
+        else:
+            os.environ["CLOUDFLARE_ACCOUNT_ID"] = saved_account_id
     # The Telegram menu caps at 60 slots; key/vault must survive the cap.
     menu, _hidden = telegram_menu_commands(60)
     menu_names = {name for name, _desc in menu}
     assert "key" in menu_names, "key missing from Telegram command menu"
     assert "vault" in menu_names, "vault missing from Telegram command menu"
     assert "login" in menu_names, "login missing from Telegram command menu"
+    assert "tutorial" in menu_names, "tutorial missing from Telegram command menu"
     assert "vault" in GatewayBusySessionMixin._PLAIN_COMMANDS, "vault missing from busy plain commands"
     assert "vault" in GatewayBusySessionMixin._IDLE_COMMANDS, "vault missing from idle commands"
+    assert "tutorial" in GatewayBusySessionMixin._PLAIN_COMMANDS, "tutorial missing from busy commands"
+    assert "tutorial" in GatewayBusySessionMixin._IDLE_COMMANDS, "tutorial missing from idle commands"
 
     old_home = os.environ.get("HERMES_HOME")
     temp = tempfile.TemporaryDirectory(prefix="hermes-key-test-")
@@ -83,6 +128,14 @@ def main() -> int:
     os.environ["HERMES_KEY_VERIFY"] = "0"
     try:
         runner = _Runner()
+        tutorial = GatewayTutorialCommandsMixin._handle_tutorial_command.__get__(runner, GatewayTutorialCommandsMixin)
+        tutorial_text = _run(tutorial(_Event("/tutorial")))
+        assert "/login" in tutorial_text and "/key google" in tutorial_text, tutorial_text
+        assert "لا ترسل كلمة مرور Google" in tutorial_text, tutorial_text
+        login_tutorial = GatewayLoginCommandsMixin._handle_login_command.__get__(runner, GatewayLoginCommandsMixin)
+        login_tutorial_text = _run(login_tutorial(_Event("/login tutorial")))
+        assert login_tutorial_text == tutorial_text, login_tutorial_text
+
         # Unbound calls keep the test independent of GatewayRunner construction.
         handle = GatewayKeyCommandsMixin._handle_key_command.__get__(runner, GatewayKeyCommandsMixin)
         pending_reply = GatewayKeyCommandsMixin._hm_pending_key_reply.__get__(runner, GatewayKeyCommandsMixin)
@@ -181,12 +234,13 @@ def main() -> int:
                 "requires_key": False, "verified": True, "usable": True,
                 "verification_method": "live chat request",
             },
-        ], "free_candidate_counts": {"kilocode": 1, "openrouter": 1},
+        ], "free_candidate_counts": {"kilocode": 1, "openrouter": 1, "cloudflare": 0},
             "provider_policies": free_models.PROVIDER_POLICIES,
-            "free_candidate_model_samples": {"kilocode": ["kilo-auto/free"], "openrouter": ["openrouter/free"]}}), encoding="utf-8")
+            "free_candidate_model_samples": {"kilocode": ["kilo-auto/free"], "openrouter": ["openrouter/free"], "cloudflare": []}}), encoding="utf-8")
         groups = provider_groups()
         group_text = chr(10).join(format_provider_groups(groups, "free-kilocode"))
         assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
+        assert "Cloudflare Workers AI" in group_text, group_text
         assert "1 free candidates; 0 live-verified" in group_text, group_text
         assert "openrouter/free" not in group_text, group_text
         pending_picker = merge_catalog_picker_providers([
@@ -227,8 +281,9 @@ def main() -> int:
                 "verification_method": "live chat request",
             },
             {
-                "provider": "nvidia", "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "free": True,
-                "requires_key": True, "verified": False, "usable": False,
+                "provider": "google", "model": "gemini-4-hydrogen", "free": True,
+                "requires_key": True, "api_key_env": "GEMINI_API_KEY",
+                "verified": False, "usable": False,
                 "verification_method": "live chat request",
             },
             {
@@ -245,6 +300,7 @@ def main() -> int:
         fake_providers = [
             {"slug": "free-kilocode", "name": "free-kilocode", "models": ["kilo-auto/free", "upstage/solar-mini-4-5-free"], "total_models": 2, "is_current": True},
             {"slug": "free-openrouter", "name": "free-openrouter", "models": ["openrouter/free"], "total_models": 1},
+            {"slug": "free-google", "name": "free-google", "models": ["gemini-4-hydrogen"], "total_models": 1},
             {"slug": "nous", "name": "Nous", "models": ["upstage/solar-mini-4-5:free"], "total_models": 1},
         ]
         merged = merge_catalog_picker_providers(fake_providers)

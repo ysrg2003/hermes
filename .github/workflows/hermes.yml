@@ -135,17 +135,21 @@ jobs:
           set -euo pipefail
           PATCH="$GITHUB_WORKSPACE/patches/free-models.patch"
           API_PATCH="$GITHUB_WORKSPACE/patches/api-keys.patch"
+          TUTORIAL_PATCH="$GITHUB_WORKSPACE/patches/tutorial.patch"
           PRE_PATCH="$GITHUB_WORKSPACE/patches/pending-pre-admission.patch"
           INSTALL_DIR="$GITHUB_WORKSPACE/.hermes/hermes-agent"
           SOURCE_DIR="$INSTALL_DIR"
           # Reapply from the clean install every run: the install cache can restore a
           # previous patched tree, and an "already applied" check would skip new patches.
           git -C "$SOURCE_DIR" reset --hard "${{ env.HERMES_COMMIT }}"
-          rm -f "$SOURCE_DIR/gateway/slash_commands_keys.py" "$SOURCE_DIR/gateway/slash_commands_vault.py" "$SOURCE_DIR/gateway/secrets_vault.py" "$SOURCE_DIR/hermes_cli/free_models.py" "$SOURCE_DIR/tools/secrets_tools.py"
+          rm -f "$SOURCE_DIR/gateway/slash_commands_keys.py" "$SOURCE_DIR/gateway/slash_commands_vault.py" "$SOURCE_DIR/gateway/slash_commands_tutorial.py" "$SOURCE_DIR/gateway/secrets_vault.py" "$SOURCE_DIR/hermes_cli/free_models.py" "$SOURCE_DIR/tools/secrets_tools.py"
           git -C "$SOURCE_DIR" apply --recount "$PATCH"
           tr -d '\015' < "$API_PATCH" > "$RUNNER_TEMP/api-keys.patch"
           API_PATCH="$RUNNER_TEMP/api-keys.patch"
           git -C "$SOURCE_DIR" apply --recount "$API_PATCH"
+          tr -d '\015' < "$TUTORIAL_PATCH" > "$RUNNER_TEMP/tutorial.patch"
+          TUTORIAL_PATCH="$RUNNER_TEMP/tutorial.patch"
+          git -C "$SOURCE_DIR" apply --recount "$TUTORIAL_PATCH"
           git -C "$SOURCE_DIR" apply --recount "$PRE_PATCH"
           cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
           export VERIFY_FREE_UNIT=1
@@ -188,8 +192,9 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/export_provider_keys.py
 
       - name: Enable Hermes Telegram tools
@@ -239,6 +244,8 @@ jobs:
           hermes config get browser.user_data_dir
 
       - name: Configure free catalog
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           python3 -m pip install --quiet ruamel.yaml
@@ -316,6 +323,7 @@ jobs:
       - name: Run Hermes gateway
         env:
           STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           python3 scripts/gateway_loop.py

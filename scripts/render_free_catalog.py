@@ -28,7 +28,8 @@ def render(catalog: dict) -> str:
         f"Models generated: {catalog['generated_at']}",
         f"Provider policies checked: {catalog.get('policy_checked_at', 'unknown')}",
         "",
-        "Candidate counts include free offers advertised by each source. A model is selectable only after it passes "
+        "Candidate counts include advertised models that pass each provider's free-eligibility rules; entries with "
+        "unknown eligibility are excluded. A model is selectable only after it passes "
         "a live chat probe with the provider's required credentials. Kilo is restricted to Nemotron 3 Ultra (free) "
         "and Nemotron 3.5 Super VL (free); keyed-provider candidate counts remain visible before keys are configured. "
         "Nous OAuth is not probed here. "
@@ -43,9 +44,14 @@ def render(catalog: dict) -> str:
     for provider, policy in sorted(catalog.get("provider_policies", {}).items()):
         key = "Yes" if policy["api_key_required"] else "No"
         source = f"[{provider}]({policy['source_url']})"
-        quota_source = policy.get("quota_source_url")
-        if quota_source and quota_source != policy["source_url"]:
-            source += f" · [quota]({quota_source})"
+        for label, field in (
+            ("quota", "quota_source_url"),
+            ("compatibility", "compatibility_source_url"),
+            ("model API", "model_api_source_url"),
+        ):
+            extra_source = policy.get(field)
+            if extra_source and extra_source != policy["source_url"]:
+                source += f" · [{label}]({extra_source})"
         lines.append(
             f"| {source} | {policy['free_evidence']} | {key} | "
             f"{policy['auth_requirement']} | {policy['published_limit']} ({policy['quota_scope']}) | "

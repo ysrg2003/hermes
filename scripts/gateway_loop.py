@@ -109,7 +109,7 @@ def main() -> int:
             startup_notified = False
 
         if not startup_notified and time.monotonic() - gateway_started >= 20:
-            _send_telegram("✅ Hermes bot online — جاهز للاستمرار.")
+            _send_telegram("✅ Hermes bot online — جاهز للاستمرار. للبدء بدليل إعداد اختياري للحسابات والنماذج أرسل /tutorial.")
             startup_notified = True
 
         time.sleep(POLL_SECONDS)

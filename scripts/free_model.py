@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no live-verified free model{requested} is available with configured credentials", file=sys.stderr)
         return 2
 
-    provider_priority = {"kilocode": 0, "openrouter": 1, "opencode": 2, "nvidia": 3, "groq": 4}
+    provider_priority = {"kilocode": 0, "google": 1, "cloudflare": 2, "openrouter": 3, "opencode": 4}
     kilo_priority = {
         "nvidia/nemotron-3-ultra-550b-a55b:free": 0,
         "nvidia/nemotron-3.5-super-vl:free": 1,

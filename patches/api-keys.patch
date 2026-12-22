@@ -7,7 +7,7 @@ index 4f3a3eaf..6e07b640 100644
          "status", "context", "restart", "approve", "deny", "pause", "discard", "agents", "bg", "btw",
          "kanban", "busy", "yolo", "verbose", "footer", "mute", "help",
 -        "profile", "login", "update", "version", "autoprune",
-+        "profile", "login", "key", "vault", "update", "version", "autoprune",
++        "profile", "login", "key", "vault", "tutorial", "update", "version", "autoprune",
      )
      # Dispatched only on the idle path (busy dispatch has its own allowlist).
      _IDLE_COMMANDS = (
@@ -16,7 +16,7 @@ index 4f3a3eaf..6e07b640 100644
          "sethome", "compress", "usage", "billing", "insights", "reload",
          "bundles", "debug", "title", "resume", "branch", "rollback", "diff", "goal",
 -        "loop", "refine", "review", "voice", "curator",
-+        "loop", "refine", "review", "voice", "curator", "vault",
++        "loop", "refine", "review", "voice", "curator", "vault", "tutorial",
      )
  
      def _command_handler_table(self, names) -> dict[str, Any]:
@@ -49,7 +49,7 @@ index 00000000..ddcae276
 +
 +The browser vault is for saved page logins.  This is a separate, small
 +provider-agnostic vault for chat-delivered secrets such as GitHub tokens,
-+NVIDIA keys, or anything else the user wants to store without putting it in
++cloud service keys, or anything else the user wants to store without putting it in
 +``.env``.  Values are encrypted at rest with Fernet; the key and ciphertext are
 +``0600`` under ``$HERMES_HOME/vault/`` (directory ``0700``).
 +
@@ -278,8 +278,8 @@ index 00000000..919de2d0
 +# provider -> (environment variable, display name)
 +API_KEYS: dict[str, tuple[str, str]] = {
 +    "openrouter": ("OPENROUTER_API_KEY", "OpenRouter"),
-+    "nvidia": ("NVIDIA_API_KEY", "NVIDIA"),
-+    "groq": ("GROQ_API_KEY", "Groq"),
++    "google": ("GEMINI_API_KEY", "Google AI Studio"),
++    "cloudflare": ("CLOUDFLARE_API_TOKEN", "Cloudflare Workers AI"),
 +    "opencode": ("OPENCODE_ZEN_API_KEY", "OpenCode Zen"),
 +    "kilocode": ("KILO_API_KEY", "Kilo"),
 +    "kilo": ("KILO_API_KEY", "Kilo"),
@@ -289,7 +289,14 @@ index 00000000..919de2d0
 +_ALIASES = {
 +    "open-router": "openrouter",
 +    "open_router": "openrouter",
-+    "nv": "nvidia",
++    "google-ai-studio": "google",
++    "google_ai_studio": "google",
++    "gemini": "google",
++    "cloudflare-workers-ai": "cloudflare",
++    "cloudflare_workers_ai": "cloudflare",
++    "workers-ai": "cloudflare",
++    "workers_ai": "cloudflare",
++    "cf": "cloudflare",
 +    "opencode-zen": "opencode",
 +    "opencode_zen": "opencode",
 +    "kilo-ai": "kilocode",
@@ -428,12 +435,12 @@ index 00000000..919de2d0
 +            "/key <provider> <key> — إدخال مباشر (قد يبقى في سجل المحادثة)\n"
 +            "/key list — عرض ما هو محفوظ (بدون القيم)\n"
 +            "/key remove <provider> — حذف مفتاح\n"
-+            "Providers: " + ", ".join(sorted({k for k in API_KEYS if k in {"openrouter", "nvidia", "groq", "opencode", "kilocode", "nous"}}))
++            "Providers: " + ", ".join(sorted({k for k in API_KEYS if k in {"openrouter", "google", "cloudflare", "opencode", "kilocode", "nous"}}))
 +        )
 +
 +    def _key_unknown(self, provider: str) -> str:
 +        return f"لا أعرف provider '{provider}'. الأسماء: " + ", ".join(
-+            sorted({k for k in API_KEYS if k in {"openrouter", "nvidia", "groq", "opencode", "kilocode", "nous"}})
++            sorted({k for k in API_KEYS if k in {"openrouter", "google", "cloudflare", "opencode", "kilocode", "nous"}})
 +        )
 +
 +    def _key_list(self) -> str:
@@ -493,7 +500,7 @@ index 00000000..919de2d0
 +        import sys
 +        from pathlib import Path
 +
-+        if provider not in {"openrouter", "opencode", "nvidia", "groq"}:
++        if provider not in {"openrouter", "opencode", "google", "cloudflare"}:
 +            return ""
 +        home = Path(os.environ.get("HERMES_HOME") or "~/.hermes").expanduser()
 +        catalog = home / "free-models.json"
@@ -547,16 +554,25 @@ index 00000000..919de2d0
 +    def _test_api_key(self, provider: str, key: str) -> tuple[bool, str]:
 +        urls = {
 +            "openrouter": "https://openrouter.ai/api/v1/models",
-+            "nvidia": "https://integrate.api.nvidia.com/v1/models",
-+            "groq": "https://api.groq.com/openai/v1/models",
++            "google": "https://generativelanguage.googleapis.com/v1beta/models",
 +            "opencode": "https://opencode.ai/zen/v1/models",
 +        }
++        if provider == "cloudflare":
++            account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
++            if not account_id:
++                return False, "CLOUDFLARE_ACCOUNT_ID is unset; add it as the CLOUDFLARE_ACCOUNT_ID Actions repository variable, then retry /key cloudflare."
++            urls["cloudflare"] = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/models/search"
 +        url = urls.get(provider)
 +        if url is None:
 +            return True, "no test endpoint"
++        headers = (
++            {"x-goog-api-key": key, "User-Agent": "hermes-key-command/1"}
++            if provider == "google"
++            else {"Authorization": f"Bearer {key}", "User-Agent": "hermes-key-command/1"}
++        )
 +        request = urllib.request.Request(
 +            url,
-+            headers={"Authorization": f"Bearer {key}", "User-Agent": "hermes-key-command/1"},
++            headers=headers,
 +            method="GET",
 +        )
 +        try:
@@ -708,7 +724,7 @@ index 00000000..8520ceea
 +            "/vault unenv <name> — إزالة ربط متغير البيئة\n"
 +            "/vault remove <name> — حذف السر\n"
 +            "/vault cancel — إلغاء جمع قيمة معلّقة\n"
-+            "الأسماء عادية (مثل github_token, nvidia_key). القيم تُحفظ مشفّرة في $HERMES_HOME/vault."
++            "الأسماء عادية (مثل github_token, cloud_token). القيم تُحفظ مشفّرة في $HERMES_HOME/vault."
 +        )
 +
 +    def _vault_unknown(self, action: str) -> str:
@@ -1036,7 +1052,7 @@ index 00000000..3bea7305
 +    "name": "provider_key_set",
 +    "description": (
 +        "Store a provider API key through Hermes' secure key flow, validate it, refresh free candidates, and live-test them. "
-+        "Ask the user for the value first; never invent one. Providers: openrouter, nvidia, groq, opencode, kilocode, nous."
++        "Ask the user for the value first; never invent one. Providers: openrouter, google, cloudflare, opencode, kilocode, nous."
 +    ),
 +    "parameters": {
 +        "type": "object",

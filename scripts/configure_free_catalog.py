@@ -28,15 +28,16 @@ ENDPOINTS = {
         "base_url": "https://opencode.ai/zen/v1",
         "api_key_env": "OPENCODE_ZEN_API_KEY",
     },
-    "nvidia": {
-        "name": "free-nvidia",
-        "base_url": "https://integrate.api.nvidia.com/v1",
-        "api_key_env": "NVIDIA_API_KEY",
+    "google": {
+        "name": "free-google",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "api_key_env": "GEMINI_API_KEY",
     },
-    "groq": {
-        "name": "free-groq",
-        "base_url": "https://api.groq.com/openai/v1",
-        "api_key_env": "GROQ_API_KEY",
+    "cloudflare": {
+        "name": "free-cloudflare",
+        "base_url": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+        "api_key_env": "CLOUDFLARE_API_TOKEN",
+        "account_id_env": "CLOUDFLARE_ACCOUNT_ID",
     },
 }
 
@@ -105,9 +106,12 @@ def main() -> int:
         model_ids = models_by_provider.get(provider) or []
         if not model_ids:
             continue
+        account_id = os.environ.get(spec.get("account_id_env", ""), "")
+        if spec.get("account_id_env") and not account_id:
+            continue
         entry: dict[str, Any] = {
             "name": spec["name"],
-            "base_url": spec["base_url"],
+            "base_url": spec["base_url"].format(account_id=account_id),
             "discover_models": False,
             "models": {model: {} for model in model_ids},
         }
@@ -126,7 +130,7 @@ def main() -> int:
     except Exception:
         excluded = [
             "openai", "anthropic", "azure", "bedrock", "vertex", "google", "gemini",
-            "openrouter", "nvidia", "kilocode", "groq", "opencode-zen", "opencode-go",
+            "openrouter", "kilocode", "opencode-zen", "opencode-go",
             "xai", "deepseek", "zai", "minimax", "kimi-coding", "qwen", "ollama",
             "lmstudio", "novita", "fireworks", "together", "perplexity", "cowrite",
             "nous", "nousresearch",

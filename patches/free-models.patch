@@ -11,7 +11,7 @@ index 99f75a4e..b3fd38d1 100644
  
  
  def _model_provider_listing_lines(providers) -> list[str]:
-@@ -477,17 +477,31 @@ class GatewayModelCommandsMixin:
+@@ -477,17 +477,41 @@ class GatewayModelCommandsMixin:
          # shows "N more" past it; a shared cap below those hid every model past #50 (#129260).
          try:  # off-loop: listing still reads config/disk cache synchronously (#41289)
              providers = await asyncio.to_thread(list_picker_providers, include_moa=True, **listing_kwargs)
@@ -113,7 +113,7 @@ new file mode 100644
 index 00000000..ed963a9c
 --- /dev/null
 +++ b/hermes_cli/free_models.py
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,247 @@
 +"""Free-model catalog helpers for /model.
 +
 +The catalog is regenerated daily by scripts/free_models.py.  /model must never
@@ -187,9 +187,9 @@ index 00000000..ed963a9c
 +PROVIDER_LABELS = {
 +    "kilocode": "Kilo",
 +    "openrouter": "OpenRouter",
-+    "nvidia": "NVIDIA",
++    "google": "Google AI Studio (Gemini)",
++    "cloudflare": "Cloudflare Workers AI",
 +    "opencode": "OpenCode Zen",
-+    "groq": "Groq",
 +    "nous": "Nous",
 +}
 +

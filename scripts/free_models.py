@@ -24,12 +24,32 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
 OPENROUTER_CHAT = "https://openrouter.ai/api/v1/chat/completions"
 OPENCODE_URL = "https://opencode.ai/zen/v1/models"
 OPENCODE_CHAT = "https://opencode.ai/zen/v1/chat/completions"
-NVIDIA_PAGES = [
-    "https://build.nvidia.com/models?filters=nimType%3Anim_type_preview&page=1",
-    "https://build.nvidia.com/models?filters=nimType%3Anim_type_preview&page=2",
-]
+GOOGLE_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+GOOGLE_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+CF_MODELS_URL = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/models/search"
+CF_CHAT_URL = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions"
+CF_PRICING_URL = "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+CF_PAID_MODELS = {
+    "@cf/moonshotai/kimi-k2.6",
+    "@cf/moonshotai/kimi-k2.7-code",
+    "@cf/zai-org/glm-5.2",
+    "@cf/zai-org/glm-5.3",
+    "@cf/zai-org/glm-5.3-flash",
+    "@cf/deepseek-ai/deepseek-v4-flash-0731",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+    "@cf/deepseek-ai/deepseek-v4-pro-0813",
+    "@cf/thinkingmachines/inkling-2-small",
+}
+GOOGLE_AI_STUDIO_FREE_MODELS = {
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+}
 NOUS_URL = "https://inference-api.nousresearch.com/v1/models"
-GROQ_DOCS = "https://console.groq.com/docs/models"
+GOOGLE_AI_STUDIO_PRICING = "https://aistudio.google.com/docs/pricing"
 MAX_CATALOG_AGE = timedelta(hours=36)
 MAX_PICKER_CANDIDATE_SAMPLES = 5
 KILO_ALLOWED_FREE_MODELS = {
@@ -75,17 +95,33 @@ PROVIDER_POLICIES = {
         "on_limit": "Honor Retry-After when present; otherwise back off and fall back to another provider. Do not assume a reset time.",
         "source_url": "https://opencode.ai/docs/zen/",
     },
-    "nvidia": {
-        "free_evidence": "NVIDIA Build model page labels the endpoint Free; free access is for prototyping",
+    "google": {
+        "free_evidence": "Google AI Studio model pages mark selected Gemini models Free of charge on the free tier",
         "api_key_required": True,
-        "api_key_env": "NVIDIA_API_KEY",
-        "auth_requirement": "NVIDIA API key",
-        "quota_scope": "Per model/account; dashboard shows the account-specific limit",
-        "published_limit": "Up to 40 requests/minute for most models; individual limits vary",
-        "reset_window": "Per-minute rate window; model/account exceptions may apply",
-        "reset_timezone": "Not applicable to the published per-minute rate window",
-        "on_limit": "Honor Retry-After when present; otherwise back off for at least 60 seconds and consult the NVIDIA dashboard before retrying.",
-        "source_url": "https://build.nvidia.com/api/runtime/content/help-center-faq.yaml",
+        "api_key_env": "GEMINI_API_KEY",
+        "auth_requirement": "Google AI Studio Gemini API key",
+        "quota_scope": "Per Google Cloud project and model; quotas vary by model and account tier",
+        "published_limit": "Consult the current Google AI Studio rate-limit page; no single provider-wide allowance",
+        "reset_window": "Model-specific rate limits; do not assume a universal reset interval",
+        "reset_timezone": "Not published as a provider-wide window",
+        "on_limit": "Honor Retry-After when present; otherwise back off and check the AI Studio project quota. Do not retry in a tight loop.",
+        "source_url": GOOGLE_AI_STUDIO_PRICING,
+        "quota_source_url": "https://ai.google.dev/gemini-api/docs/rate-limits",
+    },
+    "cloudflare": {
+        "free_evidence": "Shared 10,000-Neuron/day allowance; only explicit free/non-paid metadata is accepted. Paid/premium IDs or markers and unknown eligibility are excluded; the search API may not expose eligibility for every model.",
+        "api_key_required": True,
+        "api_key_env": "CLOUDFLARE_API_TOKEN",
+        "auth_requirement": "Cloudflare API token with Workers AI Read and Edit permissions, plus the account ID repository variable",
+        "quota_scope": "Shared across Workers AI models per account",
+        "published_limit": "10,000 Neurons/day at no charge; further usage on Workers Paid costs $0.011 per 1,000 Neurons",
+        "reset_window": "Daily",
+        "reset_timezone": "UTC midnight",
+        "on_limit": "Workers Free requests fail after the daily allowance is exhausted; wait until 00:00 UTC. Workers Paid bills usage above the allowance at $0.011 per 1,000 Neurons.",
+        "source_url": CF_PRICING_URL,
+        "quota_source_url": "https://developers.cloudflare.com/workers-ai/get-started/rest-api/",
+        "compatibility_source_url": "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+        "model_api_source_url": "https://developers.cloudflare.com/api/typescript/resources/ai/subresources/models/methods/list/",
     },
     "nous": {
         "free_evidence": "Live model catalog uses a :free model ID or reports zero input/output prices",
@@ -97,18 +133,6 @@ PROVIDER_POLICIES = {
         "reset_timezone": "Not published",
         "on_limit": "Honor Retry-After when present; otherwise back off and wait for provider recovery. Do not assume a reset time.",
         "source_url": "https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models",
-    },
-    "groq": {
-        "free_evidence": "No free chat model currently passes the catalog's pricing criteria",
-        "api_key_required": True,
-        "api_key_env": "GROQ_API_KEY",
-        "auth_requirement": "Groq API key",
-        "quota_scope": "Account/model; depends on Groq plan",
-        "published_limit": "No $0 chat SKU is currently included in this catalog",
-        "reset_window": "Not applicable until a free model is listed",
-        "reset_timezone": "Not applicable until a free model is listed",
-        "on_limit": "No free catalog model is enabled; recheck official model/pricing documentation on refresh.",
-        "source_url": GROQ_DOCS,
     },
 }
 
@@ -312,70 +336,31 @@ def _opencode_models() -> list[dict[str, Any]]:
     return out
 
 
-_NVIDIA_CHAT_NAMES = {
-    "nemotron-3-ultra-550b-a55b", "nemotron-3.5-bolt-e4b", "nemotron-3.5-lightning-30b-a3b",
-    "nemotron-3.5-super-vl-120b-a12b", "nemotron-3-nano-omni-30b-a3b-reasoning",
-    "inkling-2-mini", "inkling-2-small", "kimi-k3_1-pro", "glm-5-3-flash",
-    "minimax-m3.1-flash", "step-5-preview", "laguna-xs-2.1",
-}
-_NVIDIA_EXCLUDE = re.compile(
-    r"(image|video|audio|speech|pose|detection|tabular|decision|translation|embed|rerank|guard|classif|segment|edit|diffusion|gan|rlhf|policy|reward|summar|ocr|parse|extract|search|retriev|vision-language|vision language)",
-    re.I,
-)
-
-
-def _nvidia_models() -> list[dict[str, Any]]:
-    """Parse the two public NIM pages, keeping free chat/text models only."""
-    out: dict[tuple[str, str], dict[str, Any]] = {}
-    for page in NVIDIA_PAGES:
-        try:
-            html_text = _get(page, timeout=45).decode("utf-8", "ignore")
-        except Exception:
-            continue
-        for chunk in re.split(r'<li class="flex"', html_text):
-            if "Free Endpoint" not in chunk or "artifact-card" not in chunk:
-                continue
-            match = re.search(r'data-nvtrack-nav-object="artifact-card"[^>]*href="/([^/]+)/([^"]+)"', chunk)
-            if not match:
-                continue
-            publisher, model_id = match.group(1), match.group(2)
-            full_model_id = model_id if model_id.startswith(f"{publisher}/") else f"{publisher}/{model_id}"
-            desc_match = re.search(r'data-testid="nv-text">([^<]{0,500})</span>', chunk, re.S)
-            description = html_unescape(re.sub(r"\s+", " ", desc_match.group(1))) if desc_match else ""
-            low = f"{publisher}/{model_id} {description}".lower()
-            if _NVIDIA_EXCLUDE.search(low):
-                continue
-            if model_id not in _NVIDIA_CHAT_NAMES and not re.search(
-                r"(language model|text and image|text out|agentic|reasoning|tool calling|chat)", low
-            ):
-                continue
-            key = (publisher, full_model_id)
-            if key in out:
-                continue
-            out[key] = {
-                "provider": "nvidia",
-                "model": full_model_id,
-                "source": "nvidia",
-                "url": page,
-                "free": True,
-                "chat": True,
-                "tools": True,
-                "requires_key": True,
-                "pricing": {"prompt": 0, "completion": 0},
-                "note": description[:240],
-            }
-    return list(out.values())
-
-
-def html_unescape(value: str) -> str:
-    import html as _html
-    return _html.unescape(value)
-
-
-def _groq_models() -> list[dict[str, Any]]:
-    # Groq's docs publish paid rates; do not invent a free SKU. The workflow
-    # reports the page check separately if the table changes.
-    return []
+def _google_models(keys: dict[str, str]) -> list[dict[str, Any]]:
+    """List free-tier Gemini chat models; refresh availability when a key exists."""
+    key = keys.get("GEMINI_API_KEY", "")
+    available = GOOGLE_AI_STUDIO_FREE_MODELS
+    if key:
+        raw = _json(GOOGLE_MODELS_URL, headers={"x-goog-api-key": key}).get("models", [])
+        available = {
+            str(item.get("name") or "").removeprefix("models/")
+            for item in raw
+            if "generateContent" in (item.get("supportedGenerationMethods") or [])
+        } & GOOGLE_AI_STUDIO_FREE_MODELS
+    return [
+        {
+            "provider": "google",
+            "model": model,
+            "source": "google-ai-studio",
+            "url": f"https://aistudio.google.com/docs/models/{model}",
+            "free": True,
+            "chat": True,
+            "tools": True,
+            "requires_key": True,
+            "pricing": {"prompt": 0, "completion": 0},
+        }
+        for model in sorted(available)
+    ]
 
 
 def _nous_models() -> list[dict[str, Any]]:
@@ -406,6 +391,167 @@ def _nous_models() -> list[dict[str, Any]]:
     return out
 
 
+_CF_FREE_FLAGS = (
+    "free", "is_free", "free_eligible", "free_tier_eligible",
+    "available_on_free", "available_on_free_plan", "free_tier",
+)
+_CF_PAID_FLAGS = (
+    "premium", "is_premium", "premium_model", "paid", "is_paid", "is_paid_model",
+    "paid_only", "requires_paid", "requires_paid_plan", "requires_paid_billing",
+    "require_workers_paid", "requires_workers_paid",
+)
+
+
+def _cloudflare_metadata(item: dict[str, Any]) -> tuple[dict[str, Any], set[str]]:
+    """Flatten Cloudflare model metadata while retaining tag labels."""
+    metadata = dict(item)
+    properties = item.get("properties")
+    if isinstance(properties, dict):
+        metadata.update(properties)
+    elif isinstance(properties, list):
+        for prop in properties:
+            if not isinstance(prop, dict):
+                continue
+            name = str(prop.get("property_id") or prop.get("name") or prop.get("key") or "").lower()
+            if name:
+                metadata[name] = prop.get("value", prop.get("enabled"))
+    tags = item.get("tags") or []
+    if isinstance(tags, str):
+        tags = [tags]
+    return metadata, {str(tag).strip().lower() for tag in tags if tag is not None}
+
+
+def _cloudflare_model_is_free_eligible(item: dict[str, Any]) -> bool:
+    """Require explicit free-eligibility evidence and reject paid/premium markers."""
+    model_id = str(item.get("id") or "")
+    if not model_id.startswith("@cf/") or model_id in CF_PAID_MODELS:
+        return False
+    metadata, tags = _cloudflare_metadata(item)
+    normalized = {str(key).strip().lower().replace("-", "_"): value for key, value in metadata.items()}
+    normalized.update({
+        re.sub(r"(?<!^)(?=[A-Z])", "_", str(key)).lower().replace("-", "_"): value
+        for key, value in metadata.items()
+    })
+    def flag_value(value: Any) -> bool | None:
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            value = value.strip().lower()
+            if value in {"true", "yes", "1", "paid", "premium", "required"}:
+                return True
+            if value in {"false", "no", "0", "free", "not_required"}:
+                return False
+        return None
+
+    paid_marked = any(
+        flag_value(value) is True
+        for key, value in normalized.items()
+        if "paid" in key or "premium" in key or "payment" in key
+    )
+    if paid_marked or any(flag_value(normalized.get(flag)) is True for flag in _CF_PAID_FLAGS):
+        return False
+    for key in (
+        "billing", "billing_type", "billing_tier", "plan_requirement",
+        "billing_requirement", "payment_requirement", "pricing_tier",
+        "availability", "availability_tier",
+    ):
+        value = normalized.get(key)
+        if flag_value(value) is True:
+            return False
+        if isinstance(value, str) and value.strip().lower() in {"free", "no-charge", "no_charge"}:
+            return True
+    if any("premium" in tag or "paid" in tag for tag in tags):
+        return False
+    if any(flag_value(normalized.get(flag)) is True for flag in _CF_FREE_FLAGS):
+        return True
+    if any(
+        "free" in key and any(marker in key for marker in ("eligible", "available", "tier"))
+        and flag_value(value) is True
+        for key, value in normalized.items()
+    ):
+        return True
+    if tags & {"free", "free-tier", "free_tier", "no-cost", "no_cost"}:
+        return True
+    # An explicit false paid/premium marker is positive eligibility evidence;
+    # absent or non-boolean metadata stays unknown and is excluded.
+    if any(flag_value(normalized.get(flag)) is False for flag in _CF_PAID_FLAGS):
+        return True
+    return any(
+        ("paid" in key or "premium" in key or "payment" in key)
+        and flag_value(value) is False
+        and any(marker in key for marker in ("is_", "required", "only", "eligible", "model", "tier"))
+        for key, value in normalized.items()
+    )
+
+
+def _cloudflare_task_name(item: dict[str, Any]) -> str:
+    task = item.get("task")
+    if isinstance(task, dict):
+        return str(task.get("name") or task.get("id") or "").lower()
+    return str(task or "").lower()
+
+
+def _cloudflare_models(keys: dict[str, str]) -> list[dict[str, Any]]:
+    token = keys.get("CLOUDFLARE_API_TOKEN", "")
+    account_id = keys.get("CLOUDFLARE_ACCOUNT_ID", "")
+    if not token:
+        return []
+    if not account_id:
+        raise ValueError("CLOUDFLARE_ACCOUNT_ID is not set; add it as the Actions repository variable.")
+
+    from urllib.parse import quote
+
+    rows: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        url = (
+            CF_MODELS_URL.format(account_id=quote(account_id, safe=""))
+            + f"?task=Text%20Generation&hide_experimental=true&per_page=100&page={page}"
+        )
+        response = _json(url, headers={"Authorization": f"Bearer {token}"})
+        if response.get("success") is False or response.get("errors"):
+            raise ValueError("Cloudflare model search failed; check the token and Workers AI account permissions.")
+        raw = response.get("result")
+        if not isinstance(raw, list):
+            raise ValueError("Cloudflare model search returned an unexpected response.")
+        for item in raw:
+            if not isinstance(item, dict) or not _cloudflare_model_is_free_eligible(item):
+                continue
+            if "text generation" not in _cloudflare_task_name(item):
+                continue
+            arch = item.get("architecture") or {}
+            output_modalities = arch.get("output_modalities") or item.get("output_modalities") or []
+            if output_modalities and "text" not in [str(value).lower() for value in output_modalities]:
+                continue
+            rows.append({
+                "provider": "cloudflare",
+                "model": str(item["id"]),
+                "source": "cloudflare-workers-ai",
+                "url": CF_PRICING_URL,
+                "free": True,
+                "chat": True,
+                # The live function-call probe below is authoritative for tool support.
+                "tools": True,
+                "requires_key": True,
+                "pricing": {"shared_daily_neurons": 10000},
+                "note": "Shares the account's 10,000-Neuron daily no-charge allowance; usage beyond it may be billed.",
+            })
+        info = response.get("result_info") or {}
+        total_pages = info.get("total_pages") if isinstance(info, dict) else None
+        if not total_pages and isinstance(info, dict) and info.get("total_count") is not None:
+            total_pages = (int(info["total_count"]) + 99) // 100
+        if total_pages and page < int(total_pages):
+            page += 1
+            continue
+        if not total_pages and len(raw) >= 100:
+            page += 1
+            continue
+        break
+    return rows
+
+
 def _verify(item: dict[str, Any], keys: dict[str, str]) -> tuple[bool, str]:
     provider = item["provider"]
     model = item["model"]
@@ -424,18 +570,97 @@ def _verify(item: dict[str, Any], keys: dict[str, str]) -> tuple[bool, str]:
             return False, "OPENCODE_ZEN_API_KEY not set"
         ok, detail = _post_json(OPENCODE_CHAT, {"model": model, "messages": [{"role": "user", "content": "reply OK"}], "max_tokens": 1}, {"Authorization": f"Bearer {key}"}, 25)
         return ok, ("chat ok: " + detail) if ok else detail
-    if provider == "nvidia":
-        key = keys.get("NVIDIA_API_KEY", "")
+    if provider == "google":
+        key = keys.get("GEMINI_API_KEY", "")
         if not key:
-            return False, "NVIDIA_API_KEY not set"
-        ok, detail = _post_json("https://integrate.api.nvidia.com/v1/chat/completions", {"model": model, "messages": [{"role": "user", "content": "reply OK"}], "max_tokens": 1}, {"Authorization": f"Bearer {key}"}, 25)
-        return ok, ("chat ok: " + detail) if ok else detail
-    if provider == "groq":
-        key = keys.get("GROQ_API_KEY", "")
-        if not key:
-            return False, "GROQ_API_KEY not set"
-        ok, detail = _post_json("https://api.groq.com/openai/v1/chat/completions", {"model": model, "messages": [{"role": "user", "content": "reply OK"}], "max_tokens": 1}, {"Authorization": f"Bearer {key}"}, 25)
-        return ok, ("chat ok: " + detail) if ok else detail
+            return False, "GEMINI_API_KEY not set"
+        request = urllib.request.Request(
+            f"{GOOGLE_CHAT_URL}",
+            data=json.dumps({
+                "model": model,
+                "messages": [{"role": "user", "content": "Call the probe function with value OK."}],
+                "tools": [{
+                    "type": "function",
+                    "function": {
+                        "name": "probe",
+                        "description": "Catalog tool support check",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"value": {"type": "string"}},
+                            "required": ["value"],
+                        },
+                    },
+                }],
+                "tool_choice": "required",
+                "max_tokens": 32,
+            }).encode(),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {key}",
+                "User-Agent": "hermes-free-models/1",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                data = json.loads(response.read() or b"{}")
+            choices = data.get("choices") or []
+            tool_calls = (choices[0].get("message") or {}).get("tool_calls") if choices else []
+            if tool_calls:
+                return True, "chat and function-call probe passed"
+            return False, "Gemini model did not return a tool call"
+        except urllib.error.HTTPError as exc:
+            return False, f"HTTP {exc.code}"
+        except Exception as exc:
+            return False, str(exc)[:160]
+    if provider == "cloudflare":
+        token = keys.get("CLOUDFLARE_API_TOKEN", "")
+        account_id = keys.get("CLOUDFLARE_ACCOUNT_ID", "")
+        if not token:
+            return False, "CLOUDFLARE_API_TOKEN not set"
+        if not account_id:
+            return False, "CLOUDFLARE_ACCOUNT_ID is not set; add it as the Actions repository variable."
+        from urllib.parse import quote
+
+        request = urllib.request.Request(
+            CF_CHAT_URL.format(account_id=quote(account_id, safe="")),
+            data=json.dumps({
+                "model": model,
+                "messages": [{"role": "user", "content": "Call the probe function with value OK."}],
+                "tools": [{
+                    "type": "function",
+                    "function": {
+                        "name": "probe",
+                        "description": "Catalog tool support check",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"value": {"type": "string"}},
+                            "required": ["value"],
+                        },
+                    },
+                }],
+                "tool_choice": "required",
+                "max_tokens": 32,
+            }).encode(),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "User-Agent": "hermes-free-models/1",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                data = json.loads(response.read() or b"{}")
+            choices = data.get("choices") or []
+            tool_calls = (choices[0].get("message") or {}).get("tool_calls") if choices else []
+            if tool_calls:
+                return True, "chat and function-call probe passed"
+            return False, "Cloudflare model did not return a tool call"
+        except urllib.error.HTTPError as exc:
+            return False, f"HTTP {exc.code}"
+        except Exception as exc:
+            return False, type(exc).__name__
     if provider == "nous":
         return False, "runtime chat was not tested because the catalog refresh has no Hermes/Nous Portal OAuth session"
     return False, "no verifier"
@@ -448,8 +673,8 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         "kilocode": 0,
         "openrouter": 0,
         "opencode": 0,
-        "nvidia": 0,
-        "groq": 0,
+        "google": 0,
+        "cloudflare": 0,
     }
     candidate_samples: dict[str, list[str]] = {}
 
@@ -470,8 +695,14 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
     add("kilocode", _kilo_models)
     add("openrouter", _openrouter_models)
     add("opencode", _opencode_models)
-    add("nvidia", _nvidia_models)
-    add("groq", _groq_models)
+    try:
+        google_candidates = _google_models(keys)
+        candidate_counts["google"] = len(google_candidates)
+        candidate_samples["google"] = [item["model"] for item in google_candidates[:MAX_PICKER_CANDIDATE_SAMPLES]]
+        candidates.extend(google_candidates)
+    except Exception as exc:
+        errors["google"] = str(exc)[:300]
+    add("cloudflare", lambda: _cloudflare_models(keys))
 
     seen: set[tuple[str, str]] = set()
     unique: list[dict[str, Any]] = []
@@ -486,8 +717,8 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
     key_for = {
         "openrouter": "OPENROUTER_API_KEY",
         "opencode": "OPENCODE_ZEN_API_KEY",
-        "nvidia": "NVIDIA_API_KEY",
-        "groq": "GROQ_API_KEY",
+        "google": "GEMINI_API_KEY",
+        "cloudflare": "CLOUDFLARE_API_TOKEN",
     }
     verified_models: list[dict[str, Any]] = []
     for item in unique:
@@ -514,7 +745,7 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         if is_live_verified_free_model(item):
             verified_models.append(item)
 
-    priority = {"kilocode": 0, "openrouter": 1, "opencode": 2, "nvidia": 3, "groq": 4}
+    priority = {"kilocode": 0, "google": 1, "cloudflare": 2, "openrouter": 3, "opencode": 4}
     verified_models.sort(key=lambda m: (priority.get(m["provider"], 99), m["model"]))
     return {
         "generated_at": verified_at,
@@ -522,8 +753,8 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
             "kilo": KILO_URL,
             "openrouter": OPENROUTER_URL,
             "opencode": OPENCODE_URL,
-            "nvidia": NVIDIA_PAGES[0],
-            "groq": GROQ_DOCS,
+            "google": GOOGLE_MODELS_URL,
+            "cloudflare": CF_MODELS_URL,
             "nous": NOUS_URL,
         },
         "errors": errors,
@@ -551,8 +782,9 @@ def main() -> int:
     keys = {
         "OPENROUTER_API_KEY": os.environ.get("OPENROUTER_API_KEY", ""),
         "OPENCODE_ZEN_API_KEY": os.environ.get("OPENCODE_ZEN_API_KEY", ""),
-        "NVIDIA_API_KEY": os.environ.get("NVIDIA_API_KEY", ""),
-        "GROQ_API_KEY": os.environ.get("GROQ_API_KEY", ""),
+        "GEMINI_API_KEY": os.environ.get("GEMINI_API_KEY", ""),
+        "CLOUDFLARE_API_TOKEN": os.environ.get("CLOUDFLARE_API_TOKEN", ""),
+        "CLOUDFLARE_ACCOUNT_ID": os.environ.get("CLOUDFLARE_ACCOUNT_ID", ""),
     }
     catalog = build(keys)
     print(json.dumps(catalog["counts"], ensure_ascii=False))
