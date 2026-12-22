@@ -32,6 +32,11 @@ class FreeModelPolicyTests(unittest.TestCase):
             self.assertIn("on_limit", policy)
             self.assertIn("source_url", policy)
 
+    def test_oauth_only_nous_is_not_reported_as_live_verified(self):
+        ok, detail = free_models._verify({"provider": "nous", "model": "listed:free"}, {})
+        self.assertFalse(ok)
+        self.assertIn("not tested", detail)
+
     def test_positive_prices_in_any_dimension_disqualify_free_model(self):
         self.assertFalse(free_models._has_positive_price({"prompt": "0", "image": "0"}))
         self.assertTrue(free_models._has_positive_price({"prompt": "0", "web_search": "0.01"}))
@@ -70,6 +75,62 @@ class FreeModelPolicyTests(unittest.TestCase):
             with mock.patch.object(free_model, "CATALOG", path), contextlib.redirect_stderr(stderr):
                 self.assertEqual(free_model.main(), 1)
             self.assertIn("maximum 36", stderr.getvalue())
+
+    def test_model_selector_chooses_only_a_live_tested_keyless_model(self):
+        import contextlib
+        import io
+
+        catalog = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "models": [
+                {
+                    "provider": "nous",
+                    "model": "unprobed",
+                    "free": True,
+                    "usable": True,
+                    "verified": True,
+                    "requires_key": False,
+                    "verification_method": "catalog listing only; live inference not tested",
+                },
+                {
+                    "provider": "openrouter",
+                    "model": "needs-key",
+                    "free": True,
+                    "usable": True,
+                    "verified": True,
+                    "requires_key": True,
+                    "verification_method": "live chat request",
+                },
+                {
+                    "provider": "kilocode",
+                    "model": "kilo-auto/free",
+                    "free": True,
+                    "usable": True,
+                    "verified": True,
+                    "requires_key": False,
+                    "verification_method": "live chat request",
+                },
+                {
+                    "provider": "kilocode",
+                    "model": "upstage/solar-mini-4-5-free",
+                    "free": True,
+                    "usable": True,
+                    "verified": True,
+                    "requires_key": False,
+                    "verification_method": "live chat request",
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir, "catalog.json")
+            path.write_text(json.dumps(catalog), encoding="utf-8")
+            stdout = io.StringIO()
+            with mock.patch.object(free_model, "CATALOG", path), contextlib.redirect_stdout(stdout):
+                self.assertEqual(free_model.main(), 0)
+        self.assertEqual(json.loads(stdout.getvalue()), {
+            "provider": "free-kilocode",
+            "model": "upstage/solar-mini-4-5-free",
+        })
 
     def test_incomplete_refresh_preserves_existing_catalog(self):
         catalog = {
@@ -120,49 +181,68 @@ class FreeModelPolicyTests(unittest.TestCase):
 
     def test_catalog_attaches_access_policy_to_each_model(self):
         sample = {
-            "provider": "openrouter",
+            "provider": "kilocode",
             "model": "example/free",
             "free": True,
             "tools": True,
-            "requires_key": True,
+            "requires_key": False,
         }
         with (
-            mock.patch.object(free_models, "_kilo_models", return_value=[]),
-            mock.patch.object(free_models, "_openrouter_models", return_value=[sample.copy()]),
-            mock.patch.object(free_models, "_opencode_models", return_value=[]),
-            mock.patch.object(free_models, "_nvidia_models", return_value=[]),
-            mock.patch.object(free_models, "_groq_models", return_value=[]),
-            mock.patch.object(free_models, "_nous_models", return_value=[]),
-            mock.patch.object(free_models, "_verify", return_value=(False, "OPENROUTER_API_KEY not set")),
+            mock.patch.object(free_models, "_kilo_models", return_value=[sample.copy()]),
+            mock.patch.object(free_models, "_openrouter_models") as openrouter,
+            mock.patch.object(free_models, "_opencode_models") as opencode,
+            mock.patch.object(free_models, "_nvidia_models") as nvidia,
+            mock.patch.object(free_models, "_groq_models") as groq,
+            mock.patch.object(free_models, "_nous_models") as nous,
+            mock.patch.object(free_models, "_verify", return_value=(True, "chat ok")),
         ):
-            catalog = free_models.build({})
+            catalog = free_models.build()
+        for loader in (openrouter, opencode, nvidia, groq, nous):
+            loader.assert_not_called()
+        self.assertEqual(catalog["counts"]["total"], 1)
         model = catalog["models"][0]
-        self.assertEqual(model["limit_policy"], "openrouter")
-        self.assertEqual(model["api_key_env"], "OPENROUTER_API_KEY")
+        self.assertEqual(model["limit_policy"], "kilocode")
+        self.assertIsNone(model["api_key_env"])
         self.assertEqual(model["verification_method"], "live chat request")
-        self.assertTrue(catalog["provider_policies"]["openrouter"]["api_key_required"])
-        self.assertFalse(model["usable"])
+        self.assertFalse(model["requires_key"])
+        self.assertTrue(model["usable"])
+        self.assertTrue(model["verified"])
 
-    def test_report_lists_auth_quota_and_unavailable_models(self):
+    def test_report_lists_policies_and_only_live_verified_models(self):
         catalog = {
             "generated_at": "2026-01-01T00:00:00+00:00",
             "policy_checked_at": "2026-01-01T00:00:00+00:00",
-            "counts": {"free": 1, "usable": 0},
+            "counts": {"free": 1, "usable": 1, "total": 1},
             "provider_policies": free_models.PROVIDER_POLICIES,
-            "models": [{
-                "provider": "openrouter",
-                "model": "example/free",
-                "free": True,
-                "usable": False,
-                "verification": "OPENROUTER_API_KEY not set",
-                "verification_method": "live chat request",
-            }],
+            "models": [
+                {
+                    "provider": "kilocode",
+                    "model": "example/free",
+                    "free": True,
+                    "usable": True,
+                    "verified": True,
+                    "requires_key": False,
+                    "verification": "chat ok",
+                    "verification_method": "live chat request",
+                },
+                {
+                    "provider": "openrouter",
+                    "model": "unverified-keyed",
+                    "free": True,
+                    "usable": False,
+                    "verified": False,
+                    "requires_key": True,
+                    "verification_method": "live chat request",
+                },
+            ],
         }
         report = render_free_catalog.render(catalog)
         self.assertIn("UTC midnight", report)
-        self.assertIn("OPENROUTER_API_KEY", report)
-        self.assertIn("### Not usable now", report)
+        self.assertIn("OpenRouter API key", report)
+        self.assertIn("### Live-verified models without an API key", report)
+        self.assertNotIn("### Not usable now", report)
         self.assertIn("example/free", report)
+        self.assertNotIn("unverified-keyed", report)
 
 
 if __name__ == "__main__":

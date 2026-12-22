@@ -482,11 +482,7 @@ index 00000000..919de2d0
 +        return f"تم حفظ مفتاح {label}، لكن تجربة الاتصال فشلت ({detail}). راجع المفتاح أو استخدم /key remove.{suffix}"
 +
 +    async def _unlock_provider_catalog(self, provider: str) -> str:
-+        """Mark this provider's free catalog entries usable and refresh custom providers.
-+
-+        The daily catalog is generated without the chat keys, so a key added in chat
-+        would otherwise never unlock its models until the next external refresh.
-+        """
++        """Refresh matching models only when they were already live-verified keyless entries."""
 +        import json
 +        import subprocess
 +        import sys
@@ -500,12 +496,16 @@ index 00000000..919de2d0
 +            data = json.loads(catalog.read_text(encoding="utf-8"))
 +            changed = False
 +            for item in data.get("models") or []:
-+                if str(item.get("provider") or "") != provider or not item.get("free"):
++                if (
++                    str(item.get("provider") or "") != provider
++                    or not item.get("free")
++                    or item.get("requires_key")
++                    or not item.get("verified")
++                    or item.get("verification_method") != "live chat request"
++                ):
 +                    continue
 +                if not item.get("usable"):
 +                    item["usable"] = True
-+                    item["verified"] = True
-+                    item["verification"] = "key added via chat"
 +                    changed = True
 +            if not changed:
 +                return ""
@@ -559,11 +559,11 @@ new file mode 100644
 index 00000000..8520ceea
 --- /dev/null
 +++ b/gateway/slash_commands_vault.py
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,199 @@
 +"""``/vault`` commands for arbitrary chat-delivered secrets.
 +
 +This is intentionally separate from ``/key``: ``/key`` knows a handful of
-+provider endpoints and can unlock that provider's free-model catalog, while
++provider endpoints and stores their credentials, while
 +``/vault`` stores any named secret (GitHub token, corporate API, etc.) without
 +guessing an endpoint.  Values are written by ``gateway/secrets_vault.py`` and
 +are never echoed back.
@@ -812,7 +812,7 @@ new file mode 100644
 index 00000000..3bea7305
 --- /dev/null
 +++ b/tools/secrets_tools.py
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,311 @@
 +"""Agent tools for the encrypted chat vault and provider API keys.
 +
 +The slash commands (``/vault``, ``/key``) remain the direct-user path.  These
@@ -928,7 +928,7 @@ index 00000000..3bea7305
 +
 +
 +async def _provider_key_set(args, **kw):
-+    """Store a provider key through the same /key path (including catalog unlock)."""
++    """Store a provider key through the same /key path."""
 +    from gateway.slash_commands_keys import API_KEYS, GatewayKeyCommandsMixin, normalize_provider
 +
 +    provider = normalize_provider(str(args.get("provider") or ""))
@@ -1022,7 +1022,7 @@ index 00000000..3bea7305
 +PROVIDER_KEY_SCHEMA = {
 +    "name": "provider_key_set",
 +    "description": (
-+        "Store a provider API key through Hermes' /key flow (.env 0600, optional free-catalog unlock). "
++        "Store a provider API key through Hermes' /key flow (.env 0600); this does not unlock untested models. "
 +        "Ask the user for the value first; never invent one. Providers: openrouter, nvidia, groq, opencode, kilocode, nous."
 +    ),
 +    "parameters": {

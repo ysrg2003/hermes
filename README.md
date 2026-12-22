@@ -45,7 +45,7 @@ The public repo contains no secrets. Secrets are GitHub Actions secrets:
 | Secret | Purpose |
 | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token from BotFather |
-| `NOUS_PORTAL_API_KEY` | Optional API-key auth for the standalone legacy runner; the active gateway uses Nous OAuth `auth.json` |
+| `NOUS_PORTAL_API_KEY` | Optional auth for the standalone legacy runner or separate manual Nous use; the active gateway uses an anonymous, live-verified Kilo model |
 | `STATE_REPO_TOKEN` | Fine-grained PAT with read/write access only to `ysrg2003/hermes-state` |
 
 Set the repository Actions variable `ALLOWED_CHAT_ID` to the numeric Telegram chat ID allowed to use the active gateway. The current workflow requires this variable and writes it to Hermes' `TELEGRAM_ALLOWED_USERS` setting; messages from other chats are ignored. `config/allowed_chat_id` is read by the standalone legacy runner, not used as a fallback by the active workflow.
@@ -62,7 +62,7 @@ See `CHANGELOG.md` for details.
 
 ## Free models
 
-A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) refreshes live catalogs from Kilo, OpenRouter, OpenCode, NVIDIA NIM, and Hermes/Nous. Groq documentation is recorded as a source, but it currently contributes no model because no free chat SKU is identified. Free eligibility is based on the live catalog's pricing/free-endpoint fields; a separate inference probe determines usability for most providers. Nous is checked against its live free-model listing, but runtime OAuth cannot be tested by this credential-free refresh workflow. Positive published price dimensions disqualify an entry. The catalog also records provider credential requirements and published quota/reset policies, and preserves `Retry-After`/`x-should-retry` on HTTP 429 responses. An incomplete refresh fails without replacing the last complete catalog; the active workflow also fails closed if that catalog is more than 36 hours old, so old model prices cannot silently remain in use. This is a live catalog, not a hardcoded model list.
+A daily GitHub Actions workflow (`Free Model Catalog`, 03:00 UTC) checks anonymous Kilo chat models and keeps only models that pass a live inference probe without an API key. Models requiring API keys are deliberately omitted, even if a key happens to be available elsewhere; Nous is also omitted because the workflow has no Portal OAuth session to test inference. Provider credential and quota/reset policies remain documented below for reference. Positive published price dimensions disqualify entries, and HTTP 429 responses preserve `Retry-After`/`x-should-retry`. An incomplete refresh fails without replacing the last complete catalog; model selection/configuration also fail closed when it is more than 36 hours old.
 
 Credential and quota rules are provider-level unless the live model page/account dashboard says otherwise:
 
@@ -75,11 +75,11 @@ Credential and quota rules are provider-level unless the live model page/account
 | Hermes/Nous | No provider API key; Hermes/Nous Portal OAuth is required at runtime | A fixed free-tier request allowance/reset is not published for this endpoint. Honor `Retry-After`; otherwise back off rather than inventing a reset time. |
 | Groq | Would require `GROQ_API_KEY` | No free chat model currently qualifies for this catalog. |
 
-These are not guarantees of uninterrupted free service: providers can change pricing, free offers, eligibility, or account-level quotas. The checked-in model catalog is a snapshot from its `generated_at` timestamp, not proof of present-day availability. A model marked free can still be temporarily unavailable or rate-limited; `/model` usability is separate from zero-price eligibility. The catalog records each provider's known handling, but the active deployment currently pins Nous and does not automatically switch provider/model on a live inference 429. Use the provider's `Retry-After`/dashboard guidance or choose another currently usable free entry rather than retrying in a tight loop. The generated `free-model-catalog.md` report shows separate model and policy timestamps. Sources: [Kilo usage/billing](https://kilo.ai/docs/gateway/usage-and-billing), [Kilo models](https://kilo.ai/docs/gateway/models-and-providers), [OpenRouter FAQ](https://openrouter.ai/docs/faq), [OpenCode Zen](https://opencode.ai/docs/zen/), [NVIDIA Build FAQ](https://build.nvidia.com/api/runtime/content/help-center-faq.yaml), and [Hermes model setup](https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models).
+The catalog is a timestamped snapshot, not a guarantee of uninterrupted service: providers can change pricing, availability, and quotas, and a live-verified model can later be rate-limited. `/model` and the default selector include only models that passed the live chat probe without an API key. The active workflow chooses the first such model (currently Kilo); it does not automatically retry another model after a later 429. Respect `Retry-After` and the provider guidance above. The generated `free-model-catalog.md` report shows model and policy timestamps. Sources: [Kilo usage/billing](https://kilo.ai/docs/gateway/usage-and-billing), [Kilo models](https://kilo.ai/docs/gateway/models-and-providers), [OpenRouter FAQ](https://openrouter.ai/docs/faq), [OpenCode Zen](https://opencode.ai/docs/zen/), [NVIDIA Build FAQ](https://build.nvidia.com/api/runtime/content/help-center-faq.yaml), and [Hermes model setup](https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models).
 
-`/model` sends a text grouping of every free catalog entry by provider (Kilo, OpenRouter, NVIDIA, OpenCode, ...), showing each provider's models and its usable/key-needed count, then sends a picker that merges every free catalog provider: Kilo, Nous/Hermes, OpenRouter, OpenCode Zen, and NVIDIA, with locked providers marked `(key needed)`. The picker includes all free catalog models; selecting a locked model returns guidance instead of switching, and adding the key refreshes it. Only free catalog models are offered. The bot configures custom `free-*` providers for the verified providers and hides the paid built-in rows (Nous stays, filtered to its free model). Models that need an API key are listed in the catalog but stay hidden from the picker until the key is added and verification passes. Adding a key with `/key` also marks that provider's free catalog entries usable and refreshes the matching `free-*` custom provider (when the chat command can reach the catalog updater); `/reload` or `/restart` picks it up if the gateway had already loaded its config.
+`/model` lists only catalog models that passed the live chat probe without requiring an API key. The active selector currently chooses from Kilo's anonymous free models; keyed providers and Nous OAuth are intentionally absent until their inference can be verified under the keyless-only policy. `/key` still securely stores provider credentials, but adding a key does not make an untested model selectable.
 
-To unlock more, add these GitHub Actions secrets and re-run the workflow: `OPENROUTER_API_KEY`, `OPENCODE_ZEN_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`. Groq's published catalog currently has no $0 chat model, so it contributes none.
+Other providers' published access and quota policies are listed for reference, but their models are not part of the active keyless catalog.
 
 ### Using saved credentials in chat
 
@@ -113,12 +113,7 @@ The browser vault (`hermes vault add`) is different: it only accepts `--kind log
    - add that number as the `ALLOWED_CHAT_ID` repository variable under Settings -> Secrets and variables -> Actions -> Variables.
    Do not configure a Telegram webhook; the Hermes Telegram gateway uses polling.
 
-6. Nous Portal free model:
-   - Use the free plan or a free account.
-   - Run Actions -> Nous OAuth Login and approve the device code shown in the workflow log. This stores `auth.json` in the private state repository for the active gateway.
-   - The workflow uses `upstage/solar-mini-4-5:free` with provider `nous`.
-   - The active gateway uses the OAuth state, not `NOUS_PORTAL_API_KEY`. API keys normally bill pay-as-you-go; the `:free` model is priced at $0, but verify the model and limits in your Portal account. Free models can change.
-   - The one-time `nous/welcome` free model is not used in CI/scripted runs.
+6. No model-provider key is required for the active free model. The scheduled catalog checks anonymous Kilo models with live chat probes and selects the first one that passes. Nous OAuth login remains available for separate/manual Hermes use but is not part of the active model catalog.
 
 7. Commit this repository and push it to GitHub. Then go to Actions -> Hermes Agent -> Run workflow. The first run creates the Hermes config and state; later runs restore them.
 
@@ -145,7 +140,7 @@ The browser vault (`hermes vault add`) is different: it only accepts `--kind log
 
 ## Changing the model or provider
 
-By default, the active workflow selects a usable free Nous model from `free-models.json`. Set the `pin_model` input when manually dispatching to choose a specific model; the workflow uses the `PROVIDER` environment setting (currently `nous`). For a different provider, update the workflow configuration and the corresponding free-catalog/provider setup. The legacy runner has separate `MODEL` and `PROVIDER` environment variables in `scripts/run_agent.py`.
+By default, the active workflow prefers `upstage/solar-mini-4-5-free` when it passes the live probe, then falls back to another tested keyless Kilo model. Set the `pin_model` input only to a model in the current keyless catalog; the provider is set to `free-kilocode`. The legacy runner has separate `MODEL` and `PROVIDER` environment variables in `scripts/run_agent.py` and still uses its own Nous authentication flow.
 
 ## Updating Hermes
 

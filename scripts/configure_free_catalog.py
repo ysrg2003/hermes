@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Apply the verified free catalog to Hermes config as custom providers.
+"""Apply the live-verified, API-key-free catalog to Hermes config.
 
-Only models the catalog marks usable (verified, or free with no key needed)
-become selectable. Paid/unverified models stay in the catalog for the daily
-refresh but are not added to /model.
+Only models that passed a live chat probe without requiring an API key become
+selectable. Keyed or OAuth-only models are omitted from this deployment catalog.
 """
 from __future__ import annotations
 
@@ -81,8 +80,10 @@ def main() -> int:
         print(f"catalog error: {exc}", file=sys.stderr)
         return 1
     models_by_provider: dict[str, list[str]] = {}
+    from free_models import is_live_keyless_model
+
     for item in catalog.get("models") or []:
-        if not item.get("usable") or not item.get("free"):
+        if not is_live_keyless_model(item):
             continue
         provider = str(item.get("provider") or "")
         model = str(item.get("model") or "").strip()
@@ -117,18 +118,18 @@ def main() -> int:
 
     config["custom_providers"] = custom
 
-    # Hide built-in providers from /model so only the free catalog rows remain.
-    # Nous stays: its free model is filtered from the built-in row.
+    # Hide built-in providers from /model so only verified custom free rows remain.
     try:
         from hermes_cli.auth import PROVIDER_REGISTRY
 
-        excluded = [slug for slug in PROVIDER_REGISTRY if str(slug).lower() != "nous"]
+        excluded = list(PROVIDER_REGISTRY)
     except Exception:
         excluded = [
             "openai", "anthropic", "azure", "bedrock", "vertex", "google", "gemini",
             "openrouter", "nvidia", "kilocode", "groq", "opencode-zen", "opencode-go",
             "xai", "deepseek", "zai", "minimax", "kimi-coding", "qwen", "ollama",
             "lmstudio", "novita", "fireworks", "together", "perplexity", "cowrite",
+            "nous", "nousresearch",
         ]
     model_catalog = config.get("model_catalog")
     if not isinstance(model_catalog, dict):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the live free-model catalog from the AI platforms the user named.
+"""Build the live catalog of anonymous free models that pass inference checks.
 
 The catalog is data, not a hardcoded list: every run re-fetches the public
 model lists, keeps only free chat models, and verifies what can be verified
@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import urllib.error
@@ -156,6 +155,16 @@ def catalog_freshness_error(catalog: dict[str, Any], *, now: datetime | None = N
         hours = age.total_seconds() / 3600
         return f"catalog is {hours:.1f} hours old (maximum {MAX_CATALOG_AGE.total_seconds() / 3600:.0f}); refresh before using free models"
     return None
+
+
+def is_live_keyless_model(item: dict[str, Any]) -> bool:
+    return bool(
+        item.get("free")
+        and item.get("usable")
+        and item.get("verified")
+        and not item.get("requires_key")
+        and item.get("verification_method") == "live chat request"
+    )
 
 
 def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None, timeout: float = 25) -> tuple[bool, str]:
@@ -413,11 +422,11 @@ def _verify(item: dict[str, Any], keys: dict[str, str]) -> tuple[bool, str]:
         ok, detail = _post_json("https://api.groq.com/openai/v1/chat/completions", {"model": model, "messages": [{"role": "user", "content": "reply OK"}], "max_tokens": 1}, {"Authorization": f"Bearer {key}"}, 25)
         return ok, ("chat ok: " + detail) if ok else detail
     if provider == "nous":
-        return True, "listed as free by the live model catalog; runtime chat requires Hermes/Nous Portal OAuth and is not probed here"
+        return False, "runtime chat was not tested because the catalog refresh has no Hermes/Nous Portal OAuth session"
     return False, "no verifier"
 
 
-def build(keys: dict[str, str]) -> dict[str, Any]:
+def build() -> dict[str, Any]:
     models: list[dict[str, Any]] = []
     errors: dict[str, str] = {}
 
@@ -427,12 +436,9 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         except Exception as exc:
             errors[loader] = str(exc)[:300]
 
+    # This catalog is limited to no-API-key candidates. Keyed providers are
+    # omitted, and Nous OAuth is not probed because the workflow has no session.
     add("kilo", _kilo_models)
-    add("openrouter", _openrouter_models)
-    add("opencode", _opencode_models)
-    add("nvidia", _nvidia_models)
-    add("groq", _groq_models)
-    add("nous", _nous_models)
 
     seen: set[tuple[str, str]] = set()
     unique: list[dict[str, Any]] = []
@@ -444,27 +450,24 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         unique.append(item)
 
     verified_at = datetime.now(timezone.utc).isoformat()
-    key_for = {
-        "openrouter": "OPENROUTER_API_KEY",
-        "opencode": "OPENCODE_ZEN_API_KEY",
-        "nvidia": "NVIDIA_API_KEY",
-        "groq": "GROQ_API_KEY",
-    }
     for item in unique:
-        ok, detail = _verify(item, keys)
+        if item.get("requires_key"):
+            continue
+        ok, detail = _verify(item, {})
         item["verified"] = ok
         item["verification"] = detail[:400]
         item["verification_method"] = (
-            "live catalog listing; runtime OAuth is not probed"
+            "catalog listing only; live inference not tested"
             if item["provider"] == "nous" else "live chat request"
         )
-        item["usable"] = bool(ok and (not item.get("requires_key") or keys.get(key_for.get(item["provider"], ""), "")))
+        item["usable"] = bool(ok and not item.get("requires_key"))
         item["verified_at"] = verified_at
         item["limit_policy"] = item["provider"]
         item["api_key_env"] = PROVIDER_POLICIES[item["provider"]].get("api_key_env")
         if not item.get("tools"):
             item["usable"] = False
 
+    unique = [item for item in unique if is_live_keyless_model(item)]
     priority = {"kilocode": 0, "nous": 1, "openrouter": 2, "opencode": 3, "nvidia": 4, "groq": 5}
     unique.sort(key=lambda m: (priority.get(m["provider"], 99), m["model"]))
     return {
@@ -494,13 +497,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="free-models.json")
     args = parser.parse_args()
-    keys = {
-        "OPENROUTER_API_KEY": os.environ.get("OPENROUTER_API_KEY", ""),
-        "OPENCODE_ZEN_API_KEY": os.environ.get("OPENCODE_ZEN_API_KEY", ""),
-        "NVIDIA_API_KEY": os.environ.get("NVIDIA_API_KEY", ""),
-        "GROQ_API_KEY": os.environ.get("GROQ_API_KEY", ""),
-    }
-    catalog = build(keys)
+    catalog = build()
     print(json.dumps(catalog["counts"], ensure_ascii=False))
     for provider, rows in catalog["errors"].items():
         print(f"{provider} error: {rows}", file=sys.stderr)

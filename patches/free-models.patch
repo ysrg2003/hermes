@@ -45,14 +45,13 @@ index 99f75a4e..b3fd38d1 100644
              metadata=self._thread_metadata_for_source(source, self._reply_anchor_for_event(event)),
          )
          return bool(result.success)
-@@ -538,6 +552,28 @@ class GatewayModelCommandsMixin:
+@@ -538,6 +552,27 @@ class GatewayModelCommandsMixin:
              non_blocking_catalogs=True, probe_custom_providers=False, probe_current_custom_provider=True,
          )
          adapter = self._delivery_adapter_for(ctx.source)
 +
-+        # Build the full provider grouping before the picker so the user sees every
-+        # provider (including locked/key-needed ones) even when the picker only shows
-+        # usable entries. Telegram/Discord/etc. render this text, then optionally the picker.
++        # Build provider grouping from the same verified keyless catalog as the picker.
++        # Telegram/Discord/etc. render this text, then optionally the picker.
 +        group_lines: list[str] = []
 +        try:  # off-loop: catalog reads are disk/cache reads (#41289)
 +            from hermes_cli.free_models import format_provider_groups, provider_groups
@@ -61,7 +60,7 @@ index 99f75a4e..b3fd38d1 100644
 +                group_lines.append("Free models by provider (live catalog, refreshed daily):")
 +                group_lines.extend(format_provider_groups(groups, display_provider))
 +                group_lines.append("")
-+                group_lines.append("The picker shows every free provider; locked ones are marked key needed. Add a provider key with /key <provider> or store any secret with /vault.")
++                group_lines.append("Only free models that passed a live chat check without an API key appear in the picker.")
 +        except Exception:
 +            group_lines = []
 +
@@ -104,7 +103,7 @@ new file mode 100644
 index 00000000..ed963a9c
 --- /dev/null
 +++ b/hermes_cli/free_models.py
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,203 @@
 +"""Free-model catalog helpers for /model.
 +
 +The catalog is regenerated daily by scripts/free_models.py.  /model must never
@@ -144,9 +143,13 @@ index 00000000..ed963a9c
 +        return set()
 +    ids: set[str] = set()
 +    for item in catalog.get("models") or []:
-+        if not item.get("free"):
-+            continue
-+        if usable_only and not item.get("usable"):
++        if (
++            not item.get("free")
++            or item.get("requires_key")
++            or not item.get("verified")
++            or not item.get("usable")
++            or item.get("verification_method") != "live chat request"
++        ):
 +            continue
 +        model = str(item.get("model") or "").strip()
 +        if model:
@@ -155,7 +158,7 @@ index 00000000..ed963a9c
 +
 +
 +def filter_provider_rows(rows: list[dict[str, Any]], *, usable_only: bool = True) -> list[dict[str, Any]]:
-+    """Keep only free models (and rows that still have at least one)."""
++    """Keep only live-verified free models that need no API key."""
 +    allowed = free_model_ids(usable_only=usable_only)
 +    if not allowed:
 +        # No verified catalog: show nothing rather than silently exposing paid models.
@@ -182,18 +185,24 @@ index 00000000..ed963a9c
 +
 +
 +def provider_groups() -> list[dict[str, Any]]:
-+    """Group free catalog entries by provider, keeping locked entries visible.
++    """Group free catalog entries that passed live chat verification.
 +
-+    ``/model`` should show the provider split (Kilo, OpenRouter, NVIDIA, ...),
-+    not one flat provider.  ``usable`` is the subset that currently has a working
-+    key/credential; locked entries are still listed so the user knows what to add.
++    The catalog is intentionally restricted to free models that passed live
++    inference without an API key. Unverified, OAuth-only, and keyed models are
++    omitted rather than shown as locked choices.
 +    """
 +    catalog = load_catalog()
 +    if not catalog:
 +        return []
 +    groups: dict[str, dict[str, Any]] = {}
 +    for item in catalog.get("models") or []:
-+        if not item.get("free"):
++        if (
++            not item.get("free")
++            or item.get("requires_key")
++            or not item.get("verified")
++            or not item.get("usable")
++            or item.get("verification_method") != "live chat request"
++        ):
 +            continue
 +        provider = str(item.get("provider") or "").strip()
 +        model = str(item.get("model") or "").strip()
@@ -227,7 +236,7 @@ index 00000000..ed963a9c
 +        tag = " (current)" if is_current else ""
 +        usable = len(group.get("usable") or [])
 +        total = len(group.get("models") or [])
-+        status = f"{usable}/{total} usable" + ("" if usable else " — key needed")
++        status = f"{usable}/{total} live-verified"
 +        lines.append(f"**{label}** `--provider {provider}`{tag}: {status}")
 +        models = list(group.get("models") or [])
 +        shown = models[:max_models]
@@ -254,21 +263,18 @@ index 00000000..ed963a9c
 +
 +
 +def merge_catalog_picker_providers(providers: list[dict[str, Any]]) -> list[dict[str, Any]]:
-+    """Add every free catalog provider to the interactive picker.
++    Add live-verified, keyless free catalog providers to the interactive picker.
 +
-+    ``list_picker_providers`` intentionally shows only usable rows, so the picker
-+    used to expose just Kilo and Nous.  This merges the catalog's locked providers
-+    (with ``usable_models``) so the user can see them and get a key-needed answer
-+    instead of a missing button.  All models in the catalog are free; the callback
-+    guard blocks selection until the provider has a working key.
++    Rows are restricted to providers with a successful live inference probe and
++    no API-key requirement, so the picker never presents locked or untested models.
 +    """
 +    catalog = load_catalog()
 +    if not catalog:
-+        return providers
++        return []
 +    groups = provider_groups()
++    out = filter_provider_rows(providers)
 +    if not groups:
-+        return providers
-+    out = list(providers)
++        return out
 +    for group in groups:
 +        provider = str(group.get("provider") or "")
 +        models = [str(m) for m in (group.get("models") or [])]

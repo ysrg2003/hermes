@@ -7,6 +7,8 @@
 - Render access/quota policy alongside the daily model catalog and add offline tests for pricing, credentials, rate limits, and reporting.
 - Fail incomplete catalog refreshes before writing output, preserving the last complete snapshot when a provider is unreachable.
 - Refuse model selection/configuration when the checked-in pricing and availability snapshot is older than 36 hours.
+- Restrict the active model catalog to no-API-key candidates that pass a live chat probe; exclude untested Nous OAuth and keyed-provider entries.
+- Select the first verified keyless model by default and remove locked/unverified entries from `/model`.
 
 ## Unreleased — one-turn vault disclosure authorization
 

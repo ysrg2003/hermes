@@ -158,50 +158,77 @@ def main() -> int:
         assert "ألغيت" in _run(vault_handle(cancel))
         assert SecretsVault().get("pending_test") is None, "cancel text was stored as a secret"
 
-        # A key added in chat should also unlock the provider in the local catalog.
+        # A provider key cannot make an unprobed model selectable.
         os.environ["PUBLIC_REPO"] = ""  # skip the external configure script in the unit test
         catalog = Path(temp.name, "free-models.json")
         catalog.write_text(json.dumps({"models": [
-            {"provider": "openrouter", "model": "openrouter/free", "free": True, "usable": False},
-            {"provider": "kilocode", "model": "kilo-auto/free", "free": True, "usable": True},
+            {
+                "provider": "openrouter", "model": "openrouter/free", "free": True,
+                "requires_key": True, "verified": False, "usable": False,
+                "verification_method": "live chat request",
+            },
+            {
+                "provider": "kilocode", "model": "kilo-auto/free", "free": True,
+                "requires_key": False, "verified": True, "usable": True,
+                "verification_method": "live chat request",
+            },
         ]}), encoding="utf-8")
         _run(handle(_Event("/key openrouter")))
         second_key = "sk-test-2"
         stored2 = _run(pending_reply(_Event(second_key), _Event(second_key).source))
         assert "تم حفظ" in stored2, stored2
         unlocked = json.loads(catalog.read_text(encoding="utf-8"))["models"]
-        assert next(m for m in unlocked if m["provider"] == "openrouter").get("usable") is True
+        assert next(m for m in unlocked if m["provider"] == "openrouter").get("usable") is False
         assert next(m for m in unlocked if m["provider"] == "kilocode").get("usable") is True
         groups = provider_groups()
         group_text = chr(10).join(format_provider_groups(groups, "free-kilocode"))
-        assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
-        assert "key needed" not in group_text, group_text  # both usable in this fixture
-        assert "kilo-auto/free" in group_text and "openrouter/free" in group_text, group_text
+        assert "Kilo" in group_text and "OpenRouter" not in group_text, group_text
+        assert "key needed" not in group_text, group_text
+        assert "kilo-auto/free" in group_text and "openrouter/free" not in group_text, group_text
 
-        # The interactive picker must expose every free catalog provider, not just usable rows.
+        # The interactive picker must expose only live-verified keyless entries.
         catalog.write_text(json.dumps({"models": [
-            {"provider": "kilocode", "model": "kilo-auto/free", "free": True, "usable": True},
-            {"provider": "kilocode", "model": "upstage/solar-mini-4-5-free", "free": True, "usable": False},
-            {"provider": "openrouter", "model": "google/gemma-4-26b-a4b-it:free", "free": True, "usable": False},
-            {"provider": "nvidia", "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "free": True, "usable": False},
-            {"provider": "opencode", "model": "big-pickle", "free": True, "usable": False},
-            {"provider": "nous", "model": "upstage/solar-mini-4-5:free", "free": True, "usable": True},
+            {
+                "provider": "kilocode", "model": "kilo-auto/free", "free": True,
+                "requires_key": False, "verified": True, "usable": True,
+                "verification_method": "live chat request",
+            },
+            {
+                "provider": "kilocode", "model": "upstage/solar-mini-4-5-free", "free": True,
+                "requires_key": False, "verified": False, "usable": False,
+                "verification_method": "live chat request",
+            },
+            {
+                "provider": "openrouter", "model": "google/gemma-4-26b-a4b-it:free", "free": True,
+                "requires_key": True, "verified": False, "usable": False,
+                "verification_method": "live chat request",
+            },
+            {
+                "provider": "nvidia", "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "free": True,
+                "requires_key": True, "verified": False, "usable": False,
+                "verification_method": "live chat request",
+            },
+            {
+                "provider": "opencode", "model": "big-pickle", "free": True,
+                "requires_key": True, "verified": False, "usable": False,
+                "verification_method": "live chat request",
+            },
+            {
+                "provider": "nous", "model": "upstage/solar-mini-4-5:free", "free": True,
+                "requires_key": False, "verified": False, "usable": False,
+                "verification_method": "catalog listing only; live inference not tested",
+            },
         ]}), encoding="utf-8")
         fake_providers = [
-            {"slug": "free-kilocode", "name": "free-kilocode", "models": ["kilo-auto/free"], "total_models": 1, "is_current": True},
+            {"slug": "free-kilocode", "name": "free-kilocode", "models": ["kilo-auto/free", "upstage/solar-mini-4-5-free"], "total_models": 2, "is_current": True},
             {"slug": "nous", "name": "Nous", "models": ["upstage/solar-mini-4-5:free"], "total_models": 1},
         ]
         merged = merge_catalog_picker_providers(fake_providers)
         by_slug = {p["slug"]: p for p in merged}
         assert len(by_slug) == len(merged), "duplicate picker provider rows"
-        for slug in ("free-kilocode", "nous", "free-openrouter", "free-nvidia", "free-opencode"):
-            assert slug in by_slug, f"picker missing {slug}"
-        assert len(by_slug["free-kilocode"]["models"]) == 2
+        assert set(by_slug) == {"free-kilocode"}, by_slug
+        assert by_slug["free-kilocode"]["models"] == ["kilo-auto/free"]
         assert set(by_slug["free-kilocode"]["usable_models"]) == {"kilo-auto/free"}
-        assert by_slug["free-openrouter"]["needs_key"] is True
-        assert by_slug["free-nvidia"]["needs_key"] is True
-        assert by_slug["free-opencode"]["needs_key"] is True
-        assert by_slug["nous"]["usable_models"] == ["upstage/solar-mini-4-5:free"]
 
         secret_tools = {
             "vault_set", "vault_list", "vault_get", "vault_remove", "vault_bind_env",
@@ -252,7 +279,7 @@ def main() -> int:
             entry = tool_registry.get_entry(tool_name)
             assert entry is not None, f"agent tool missing: {tool_name}"
             assert entry.toolset == "secrets", f"agent tool uses wrong toolset: {tool_name}"
-        print("API key chat command OK (store/list/remove, vault, catalog unlock, grouping, picker merge, tools, no echo)")
+        print("API key chat command OK (store/list/remove, vault, verified keyless catalog filtering, tools, no echo)")
         return 0
     finally:
         if old_home is None:

@@ -6,9 +6,6 @@ on:
 permissions:
   contents: read
 
-env:
-  PIN_MODEL: upstage/solar-mini-4-5:free
-
 jobs:
   preflight:
     runs-on: ubuntu-latest
@@ -47,17 +44,27 @@ jobs:
           print("playwright chromium ready")
           PY
 
-      - name: Verify pinned model
+      - name: Select live-verified keyless model
         run: |
           set -euo pipefail
-          hermes config set model.provider "nous"
-          hermes config set model.default "$PIN_MODEL"
-          echo "model=$PIN_MODEL"
+          SELECTOR="$(python3 scripts/free_model.py)"
+          PROVIDER="$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provider"])')"
+          MODEL="$(printf '%s' "$SELECTOR" | python3 -c 'import json,sys; print(json.load(sys.stdin)["model"])')"
+          hermes config set model.provider "$PROVIDER"
+          hermes config set model.default "$MODEL"
+          echo "provider=$PROVIDER model=$MODEL"
+          export PROVIDER MODEL
           python3 - <<'PY'
+          import json
           import os
-          model = os.environ["PIN_MODEL"]
-          assert model.endswith(":free"), "pinned model must be a free catalog model"
-          print("model pin ok")
+          from pathlib import Path
+          catalog = json.loads(Path("free-models.json").read_text(encoding="utf-8"))
+          model = next(row for row in catalog["models"] if row["model"] == os.environ["MODEL"])
+          assert os.environ["PROVIDER"] == "free-kilocode"
+          assert model["free"] and model["verified"] and model["usable"]
+          assert not model["requires_key"]
+          assert model["verification_method"] == "live chat request"
+          print("live-verified keyless model selection ok")
           PY
 
       - name: Check state repo

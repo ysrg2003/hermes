@@ -24,7 +24,15 @@ def _fixture() -> Path:
                 "counts": {"total": 2, "free": 1, "usable": 1},
                 "models": [
                     {"provider": "openai", "model": "openai/gpt-5", "free": False, "usable": False},
-                    {"provider": "nousresearch", "model": "nousresearch/north-mini-free", "free": True, "usable": True},
+                    {
+                        "provider": "kilocode",
+                        "model": "kilo-test-free",
+                        "free": True,
+                        "usable": True,
+                        "verified": True,
+                        "requires_key": False,
+                        "verification_method": "live chat request",
+                    },
                 ],
             }
         ),
@@ -39,10 +47,10 @@ def main() -> int:
     unit = os.environ.get("VERIFY_FREE_UNIT") == "1"
     if unit:
         os.environ["HERMES_FREE_MODELS_FILE"] = str(_fixture())
-        rows = [{"slug": "test", "models": ["openai/gpt-5", "nousresearch/north-mini-free"]}]
+        rows = [{"slug": "test", "models": ["openai/gpt-5", "kilo-test-free"]}]
         filtered = filter_provider_rows(rows, usable_only=True)
         assert len(filtered) == 1, filtered
-        assert filtered[0]["models"] == ["nousresearch/north-mini-free"], filtered
+        assert filtered[0]["models"] == ["kilo-test-free"], filtered
         print("free /model filter OK (fixture)")
         return 0
 
@@ -54,7 +62,15 @@ def main() -> int:
     excluded = (cfg.get("model_catalog") or {}).get("excluded_providers") or []
     catalog_path = Path(os.environ["HERMES_HOME"]) / "free-models.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    usable = {str(m["model"]) for m in catalog["models"] if m.get("usable")}
+    usable = {
+        str(m["model"])
+        for m in catalog["models"]
+        if m.get("free")
+        and m.get("usable")
+        and m.get("verified")
+        and not m.get("requires_key")
+        and m.get("verification_method") == "live chat request"
+    }
     print("usable free models:", len(usable))
     print("custom providers:", [(p.get("name"), len(p.get("models") or {})) for p in custom if isinstance(p, dict)])
     rows = list_picker_providers(

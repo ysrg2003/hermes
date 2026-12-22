@@ -16,7 +16,7 @@ on:
         required: false
         default: "false"
       pin_model:
-        description: "Pinned model id (leave empty to use the live free catalog)"
+        description: "Pinned model id from the live-verified keyless catalog (leave empty for auto-selection)"
         required: false
         default: ""
       state_save_seconds:
@@ -40,15 +40,15 @@ env:
   HERMES_HOME: ${{ github.workspace }}/.hermes
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/state
-  PROVIDER: nous
+  PROVIDER: free-kilocode
   # Pin the Hermes version so the install cache is stable and the build is reproducible.
   # Bump this deliberately when you want a newer upstream release.
   HERMES_COMMIT: "98bed1c3bc8191beb32c3b0373f823d86ed593e3"
   PIN_MODEL: ${{ inputs.pin_model }}
   GATEWAY_MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || (github.event_name == 'repository_dispatch' && github.event.client_payload.max_seconds || '19800') }}
   STATE_SAVE_SECONDS: ${{ inputs.state_save_seconds || '300' }}
-  # Solar Mini 4.5 free window is 524288 tokens (Nous catalog).
-  CONTEXT_MAX_TOKENS: "524288"
+  # Kilo's anonymous router can change upstream models; do not assume the Nous window.
+  CONTEXT_MAX_TOKENS: "0"
   CONTEXT_WARN_PERCENT: "60"
   CONTEXT_BRANCH_PERCENT: "70"
 

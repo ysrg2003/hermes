@@ -6,17 +6,22 @@ import argparse
 import json
 from pathlib import Path
 
+from free_models import is_live_keyless_model
+
 
 def render(catalog: dict) -> str:
-    counts = catalog["counts"]
+    models = [
+        model for model in catalog.get("models") or []
+        if is_live_keyless_model(model)
+    ]
     lines = [
-        "## Free model catalog",
+        "## Live-verified free models",
         "",
         f"Models generated: {catalog['generated_at']}",
         f"Provider policies checked: {catalog.get('policy_checked_at', 'unknown')}",
         "",
-        "Free status comes from each provider's live catalog/pricing metadata; `usable` is separate from zero-price eligibility. "
-        "Most providers receive a live chat probe. Nous is catalog-checked only because this refresh has no Portal OAuth session. "
+        "Only free models that need no API key and passed a live chat probe are included below. "
+        "Models that require API keys, or OAuth that this workflow cannot use, are excluded. "
         "The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. "
         "See each linked provider policy for current details.",
         "",
@@ -39,25 +44,21 @@ def render(catalog: dict) -> str:
 
     lines.extend([
         "",
-        f"- Free models: {counts['free']}",
-        f"- Verified/usable with configured access: {counts['usable']}",
+        f"- Live-verified models without an API key: {len(models)}",
         "",
-        "| Provider | Free | Usable |",
-        "| --- | ---: | ---: |",
+        "| Provider | Live-verified models |",
+        "| --- | ---: |",
     ])
     by_provider = {}
-    for model in catalog["models"]:
-        row = by_provider.setdefault(model["provider"], {"free": 0, "usable": 0})
-        row["free"] += 1
-        if model.get("usable"):
-            row["usable"] += 1
+    for model in models:
+        row = by_provider.setdefault(model["provider"], 0)
+        by_provider[model["provider"]] = row + 1
     for provider in sorted(by_provider):
-        lines.append(f"| {provider} | {by_provider[provider]['free']} | {by_provider[provider]['usable']} |")
+        lines.append(f"| {provider} | {by_provider[provider]} |")
 
-    lines.extend(["", "### Usable with configured access", ""])
-    usable = [model for model in catalog["models"] if model.get("usable")]
-    if usable:
-        for model in usable:
+    lines.extend(["", "### Live-verified models without an API key", ""])
+    if models:
+        for model in models:
             lines.append(
                 f"- `{model['provider']}/{model['model']}` — "
                 f"{model.get('verification', '')[:160]} "
@@ -65,17 +66,6 @@ def render(catalog: dict) -> str:
             )
     else:
         lines.append("- none")
-
-    lines.extend(["", "### Not usable now", ""])
-    unavailable = [model for model in catalog["models"] if model.get("free") and not model.get("usable")]
-    for model in unavailable[:40]:
-        lines.append(
-            f"- `{model['provider']}/{model['model']}` — "
-            f"{model.get('verification', '')[:160]} "
-            f"(verification: {model.get('verification_method', 'unknown')})"
-        )
-    if len(unavailable) > 40:
-        lines.append(f"- … and {len(unavailable) - 40} more")
     return "\n".join(lines) + "\n"
 
 
