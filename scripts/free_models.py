@@ -31,6 +31,7 @@ NVIDIA_PAGES = [
 NOUS_URL = "https://inference-api.nousresearch.com/v1/models"
 GROQ_DOCS = "https://console.groq.com/docs/models"
 MAX_CATALOG_AGE = timedelta(hours=36)
+MAX_PICKER_CANDIDATE_SAMPLES = 5
 KILO_ALLOWED_FREE_MODELS = {
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3.5-super-vl:free",
@@ -441,28 +442,40 @@ def _verify(item: dict[str, Any], keys: dict[str, str]) -> tuple[bool, str]:
 
 
 def build(keys: dict[str, str]) -> dict[str, Any]:
-    models: list[dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = []
     errors: dict[str, str] = {}
+    candidate_counts = {
+        "kilocode": 0,
+        "openrouter": 0,
+        "opencode": 0,
+        "nvidia": 0,
+        "groq": 0,
+    }
+    candidate_samples: dict[str, list[str]] = {}
 
     def add(loader: str, fn: Any) -> None:
         try:
-            models.extend(fn())
+            loaded = fn()
+            candidate_models = list(dict.fromkeys(
+                str(item.get("model") or "") for item in loaded if item.get("model")
+            ))
+            candidate_counts[loader] = len(candidate_models)
+            candidate_samples[loader] = candidate_models[:MAX_PICKER_CANDIDATE_SAMPLES]
+            candidates.extend(loaded)
         except Exception as exc:
             errors[loader] = str(exc)[:300]
 
-    # Kilo is restricted to the two explicitly free offers. Keyed providers are
-    # queried only when their credentials are configured.
-    add("kilo", _kilo_models)
-    if keys.get("OPENROUTER_API_KEY"):
-        add("openrouter", _openrouter_models)
-    if keys.get("OPENCODE_ZEN_API_KEY"):
-        add("opencode", _opencode_models)
-    if keys.get("NVIDIA_API_KEY"):
-        add("nvidia", _nvidia_models)
+    # Discover advertised free offers even without credentials so /model can
+    # show provider counts. Only probe keyed providers after their key exists.
+    add("kilocode", _kilo_models)
+    add("openrouter", _openrouter_models)
+    add("opencode", _opencode_models)
+    add("nvidia", _nvidia_models)
+    add("groq", _groq_models)
 
     seen: set[tuple[str, str]] = set()
     unique: list[dict[str, Any]] = []
-    for item in models:
+    for item in candidates:
         key = (item["provider"], item["model"])
         if key in seen:
             continue
@@ -476,7 +489,10 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         "nvidia": "NVIDIA_API_KEY",
         "groq": "GROQ_API_KEY",
     }
+    verified_models: list[dict[str, Any]] = []
     for item in unique:
+        if item.get("requires_key") and not keys.get(key_for.get(item["provider"], ""), ""):
+            continue
         ok, detail = _verify(item, keys)
         item["verified"] = ok
         item["verification"] = detail[:400]
@@ -495,10 +511,11 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         item["api_key_env"] = PROVIDER_POLICIES[item["provider"]].get("api_key_env")
         if not item.get("tools"):
             item["usable"] = False
+        if is_live_verified_free_model(item):
+            verified_models.append(item)
 
-    unique = [item for item in unique if is_live_verified_free_model(item)]
     priority = {"kilocode": 0, "openrouter": 1, "opencode": 2, "nvidia": 3, "groq": 4}
-    unique.sort(key=lambda m: (priority.get(m["provider"], 99), m["model"]))
+    verified_models.sort(key=lambda m: (priority.get(m["provider"], 99), m["model"]))
     return {
         "generated_at": verified_at,
         "sources": {
@@ -512,13 +529,18 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         "errors": errors,
         "policy_checked_at": verified_at,
         "provider_policies": PROVIDER_POLICIES,
+        "free_candidate_counts": candidate_counts,
+        "free_candidate_model_samples": candidate_samples,
         "counts": {
-            "total": len(unique),
-            "usable": sum(1 for m in unique if m.get("usable")),
-            "free": sum(1 for m in unique if m.get("free")),
-            "by_provider": {p: sum(1 for m in unique if m["provider"] == p) for p in sorted({m["provider"] for m in unique})},
+            "total": len(verified_models),
+            "usable": sum(1 for m in verified_models if m.get("usable")),
+            "free": sum(1 for m in verified_models if m.get("free")),
+            "by_provider": {
+                p: sum(1 for m in verified_models if m["provider"] == p)
+                for p in sorted({m["provider"] for m in verified_models})
+            },
         },
-        "models": unique,
+        "models": verified_models,
     }
 
 
@@ -539,10 +561,6 @@ def main() -> int:
     if catalog["errors"]:
         print("catalog refresh incomplete; leaving existing output untouched", file=sys.stderr)
         return 2
-    if not catalog["counts"]["total"]:
-        print("catalog refresh returned no free models; leaving existing output untouched", file=sys.stderr)
-        return 2
-
     with open(args.output, "w", encoding="utf-8") as handle:
         json.dump(catalog, handle, ensure_ascii=False, indent=2)
         handle.write("\n")

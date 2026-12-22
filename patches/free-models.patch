@@ -25,6 +25,20 @@ index 99f75a4e..b3fd38d1 100644
 +        async def _guarded_model_selected(chat_id: str, model_id: str, provider_slug: str) -> str:
 +            row = next((p for p in providers if str(p.get("slug") or "") == provider_slug), None)
 +            usable = {str(m) for m in (row.get("usable_models") or [])} if row else set()
++            if row and row.get("needs_key") and model_id in set(row.get("models") or []):
++                from gateway.slash_commands_keys import API_KEYS, normalize_provider
++
++                provider = normalize_provider(provider_slug.removeprefix("free-"))
++                if provider is None or provider not in API_KEYS:
++                    return "تعذر تحديد مزوّد المفتاح لهذا الاختيار."
++                if not self._key_allowed(source):
++                    return "أضف مفتاح المزود من محادثة خاصة مع البوت."
++                self._key_pending_set(source, provider)
++                label = API_KEYS[provider][1]
++                return (
++                    f"لا يوجد مفتاح محفوظ لـ {label}. أرسل المفتاح كرسالتك التالية؛ "
++                    "سأحفظه بأمان وأختبر النماذج المجانية ثم أعرض ما يعمل فقط."
++                )
 +            if not row or model_id not in usable:
 +                return "هذا النموذج غير موجود في الفهرس المجاني المتحقق حاليًا. حدّث قائمة النماذج ثم حاول مجددًا."
 +            return await on_model_selected(chat_id, model_id, provider_slug)
@@ -56,7 +70,7 @@ index 99f75a4e..b3fd38d1 100644
 +                group_lines.append("Free models by provider (live catalog, refreshed daily):")
 +                group_lines.extend(format_provider_groups(groups, display_provider))
 +                group_lines.append("")
-+                group_lines.append("Only free models that passed a live chat check with their configured credentials appear in the picker.")
++                group_lines.append("Only models that passed the live chat check are selectable; unkeyed providers let you add a key and test their free candidates.")
 +        except Exception:
 +            group_lines = []
 +
@@ -181,16 +195,36 @@ index 00000000..ed963a9c
 +
 +
 +def provider_groups() -> list[dict[str, Any]]:
-+    """Group free catalog entries that passed live chat verification.
++    """Group free candidates and any models that passed live chat verification.
 +
-+    The catalog is intentionally restricted to free models that passed live
-+    inference using the credentials configured for this runtime. Unverified,
-+    OAuth-only, and unavailable-key models are omitted rather than shown as locked choices.
++    Candidate counts remain visible without credentials, but model IDs are
++    included only after a successful live probe with available credentials.
 +    """
 +    catalog = load_catalog()
 +    if not catalog:
 +        return []
++    candidate_counts = catalog.get("free_candidate_counts") or {}
++    candidate_samples = catalog.get("free_candidate_model_samples") or {}
++    policies = catalog.get("provider_policies") or {}
 +    groups: dict[str, dict[str, Any]] = {}
++    for provider, raw_count in candidate_counts.items():
++        try:
++            candidate_count = max(0, int(raw_count))
++        except (TypeError, ValueError):
++            continue
++        policy = policies.get(provider) or {}
++        groups[provider] = {
++            "provider": provider,
++            "label": PROVIDER_LABELS.get(provider, provider),
++            "models": [],
++            "usable": [],
++            "candidate_models": [
++                str(model) for model in candidate_samples.get(provider, []) if str(model)
++            ],
++            "candidate_count": candidate_count,
++            "requires_key": bool(policy.get("api_key_required")),
++            "api_key_env": str(policy.get("api_key_env") or ""),
++        }
 +    for item in catalog.get("models") or []:
 +        if (
 +            not item.get("free")
@@ -204,17 +238,25 @@ index 00000000..ed963a9c
 +        model = str(item.get("model") or "").strip()
 +        if not provider or not model:
 +            continue
++        policy = policies.get(provider) or {}
 +        group = groups.setdefault(provider, {
 +            "provider": provider,
 +            "label": PROVIDER_LABELS.get(provider, provider),
 +            "models": [],
 +            "usable": [],
++            "candidate_models": [
++                str(model) for model in candidate_samples.get(provider, []) if str(model)
++            ],
++            "candidate_count": 0,
++            "requires_key": bool(policy.get("api_key_required")),
++            "api_key_env": str(policy.get("api_key_env") or ""),
 +        })
 +        if model not in group["models"]:
 +            group["models"].append(model)
 +        if item.get("usable") and model not in group["usable"]:
 +            group["usable"].append(model)
-+    return list(groups.values())
++        group["candidate_count"] = max(group["candidate_count"], len(group["models"]))
++    return [groups[provider] for provider in sorted(groups)]
 +
 +
 +def format_provider_groups(
@@ -231,8 +273,13 @@ index 00000000..ed963a9c
 +        is_current = provider == current
 +        tag = " (current)" if is_current else ""
 +        usable = len(group.get("usable") or [])
-+        total = len(group.get("models") or [])
-+        status = f"{usable}/{total} live-verified"
++        candidates = max(0, int(group.get("candidate_count") or 0))
++        status = f"{candidates} free candidates; {usable} live-verified"
++        env_name = str(group.get("api_key_env") or "")
++        if group.get("requires_key") and not os.environ.get(env_name):
++            status += "; select a candidate to securely add the provider key and test it"
++        elif candidates and not usable:
++            status += "; no candidates passed the live probe"
 +        lines.append(f"**{label}** `--provider {provider}`{tag}: {status}")
 +        models = list(group.get("models") or [])
 +        shown = models[:max_models]
@@ -273,21 +320,32 @@ index 00000000..ed963a9c
 +        return out
 +    for group in groups:
 +        provider = str(group.get("provider") or "")
-+        models = [str(m) for m in (group.get("models") or [])]
++        verified_models = [str(m) for m in (group.get("models") or [])]
 +        usable = [str(m) for m in (group.get("usable") or [])]
++        needs_key = bool(
++            group.get("requires_key")
++            and not os.environ.get(str(group.get("api_key_env") or ""))
++        )
++        models = verified_models
++        if not models and needs_key:
++            models = [str(m) for m in (group.get("candidate_models") or [])]
 +        if not provider or not models:
 +            continue
-+        usable_set = set(usable)
 +        row = _picker_row_for(out, provider)
 +        if row is None:
 +            row = {
 +                "slug": f"free-{provider}",
-+                "name": group.get("label") or provider,
++                "name": (
++                    f"{group.get('label') or provider} (key needed to test "
++                    f"{group.get('candidate_count', 0)} free models)"
++                    if needs_key else (group.get("label") or provider)
++                ),
 +                "models": models,
 +                "total_models": len(models),
 +                "is_user_defined": True,
 +                "usable_models": usable,
-+                "needs_key": False,
++                "needs_key": needs_key,
++                "candidate_count": group.get("candidate_count", 0),
 +                "is_current": False,
 +            }
 +            out.append(row)
@@ -295,8 +353,13 @@ index 00000000..ed963a9c
 +            row["models"] = models
 +            row["total_models"] = len(models)
 +            row["usable_models"] = usable
-+            row["needs_key"] = False
-+            row["name"] = group.get("label") or row.get("name") or provider
++            row["needs_key"] = needs_key
++            row["candidate_count"] = group.get("candidate_count", 0)
++            row["name"] = (
++                f"{group.get('label') or provider} (key needed to test "
++                f"{group.get('candidate_count', 0)} free models)"
++                if needs_key else (group.get("label") or row.get("name") or provider)
++            )
 +    return out
 diff --git a/hermes_cli/model_switch_providers.py b/hermes_cli/model_switch_providers.py
 index 4f150121..9a9f040f 100644

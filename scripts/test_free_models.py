@@ -169,6 +169,25 @@ class FreeModelPolicyTests(unittest.TestCase):
                 self.assertEqual(free_models.main(), 2)
             self.assertEqual(path.read_text(encoding="utf-8"), original)
 
+    def test_candidate_counts_are_written_when_no_model_passes_live_probe(self):
+        catalog = {
+            "counts": {"total": 0, "usable": 0, "free": 0, "by_provider": {}},
+            "errors": {},
+            "free_candidate_counts": {"kilocode": 2, "openrouter": 5},
+            "free_candidate_model_samples": {},
+            "models": [],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir, "catalog.json")
+            with (
+                mock.patch.object(free_models.argparse.ArgumentParser, "parse_args", return_value=SimpleNamespace(output=str(path))),
+                mock.patch.object(free_models, "build", return_value=catalog),
+            ):
+                self.assertEqual(free_models.main(), 0)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["free_candidate_counts"], {
+                "kilocode": 2, "openrouter": 5,
+            })
+
     def test_provider_catalogs_reject_free_labels_with_positive_prices(self):
         text_model = {
             "architecture": {"output_modalities": ["text"]},
@@ -241,9 +260,11 @@ class FreeModelPolicyTests(unittest.TestCase):
             mock.patch.object(free_models, "_verify", return_value=(True, "chat ok")),
         ):
             catalog = free_models.build({})
-        for loader in (openrouter, opencode, nvidia, groq, nous):
-            loader.assert_not_called()
+        for loader in (openrouter, opencode, nvidia, groq):
+            loader.assert_called_once()
+        nous.assert_not_called()
         self.assertEqual(catalog["counts"]["total"], 1)
+        self.assertEqual(catalog["free_candidate_counts"]["kilocode"], 1)
         model = catalog["models"][0]
         self.assertEqual(model["limit_policy"], "kilocode")
         self.assertIsNone(model["api_key_env"])
@@ -265,25 +286,28 @@ class FreeModelPolicyTests(unittest.TestCase):
             mock.patch.object(free_models, "_openrouter_models", return_value=[sample.copy()]) as openrouter,
             mock.patch.object(free_models, "_opencode_models") as opencode,
             mock.patch.object(free_models, "_nvidia_models") as nvidia,
-            mock.patch.object(free_models, "_verify", return_value=(True, "chat ok")),
+            mock.patch.object(free_models, "_verify", return_value=(True, "chat ok")) as verify,
         ):
             without_key = free_models.build({})
-            openrouter.assert_not_called()
             with_key = free_models.build({"OPENROUTER_API_KEY": "test-key"})
+            self.assertEqual(openrouter.call_count, 2)
         self.assertEqual(without_key["models"], [])
+        self.assertEqual(without_key["free_candidate_counts"]["openrouter"], 1)
         self.assertEqual(len(with_key["models"]), 1)
         model = with_key["models"][0]
         self.assertEqual(model["api_key_env"], "OPENROUTER_API_KEY")
         self.assertTrue(model["requires_key"])
         self.assertTrue(model["usable"])
-        opencode.assert_not_called()
-        nvidia.assert_not_called()
+        self.assertEqual(opencode.call_count, 2)
+        self.assertEqual(nvidia.call_count, 2)
+        self.assertEqual(verify.call_count, 1)
 
     def test_report_lists_policies_and_only_live_verified_models(self):
         catalog = {
             "generated_at": "2026-01-01T00:00:00+00:00",
             "policy_checked_at": "2026-01-01T00:00:00+00:00",
             "counts": {"free": 1, "usable": 1, "total": 1},
+            "free_candidate_counts": {"kilocode": 2, "openrouter": 5, "opencode": 3, "nvidia": 0, "groq": 0},
             "provider_policies": free_models.PROVIDER_POLICIES,
             "models": [
                 {
@@ -311,6 +335,7 @@ class FreeModelPolicyTests(unittest.TestCase):
         self.assertIn("UTC midnight", report)
         self.assertIn("OpenRouter API key", report)
         self.assertIn("### Live-verified free models", report)
+        self.assertIn("| openrouter | 5 | 0 |", report)
         self.assertNotIn("### Not usable now", report)
         self.assertIn("example/free", report)
         self.assertNotIn("unverified-keyed", report)

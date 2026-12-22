@@ -10,6 +10,7 @@
 - Restrict Kilo to the two requested free Nemotron models; query other supported providers only when their Actions API key is configured, then include only free models that pass a live chat probe.
 - Pass configured provider credentials to model selection, runtime configuration, and `/model`; reject pinned models unless they are currently verified and usable.
 - Prefer Nemotron 3 Ultra, then Nemotron 3.5 Super VL, and keep unverified, unavailable-key, paid, and untested Nous OAuth models out of `/model`.
+- Show free-candidate counts for other providers and allow users to add a provider key through private chat; persist it securely, refresh the provider catalog, and expose only models that pass live probes.
 
 ## Unreleased — one-turn vault disclosure authorization
 

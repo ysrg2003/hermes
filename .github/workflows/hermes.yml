@@ -184,6 +184,14 @@ jobs:
             rm -f "$HERMES_HOME/browser-profile/SingletonLock"                   "$HERMES_HOME/browser-profile/SingletonSocket"                   "$HERMES_HOME/browser-profile/SingletonCookie"                   "$HERMES_HOME/browser-profile/DevToolsActivePort"
           fi
 
+      - name: Load saved provider keys
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: python3 scripts/export_provider_keys.py
+
       - name: Enable Hermes Telegram tools
         run: |
           set -euo pipefail
@@ -231,23 +239,18 @@ jobs:
           hermes config get browser.user_data_dir
 
       - name: Configure free catalog
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
           python3 -m pip install --quiet ruamel.yaml
           cp free-models.json "$HERMES_HOME/free-models.json"
-          python3 scripts/configure_free_catalog.py             --catalog "$GITHUB_WORKSPACE/free-models.json"             --config "$HERMES_HOME/config.yaml"
+          if ! python3 scripts/free_models.py --output "$HERMES_HOME/free-models.json"; then
+            echo "Provider refresh incomplete; retaining the checked-in catalog and hiding untested models."
+          fi
+          python3 scripts/configure_free_catalog.py \
+            --catalog "$HERMES_HOME/free-models.json" \
+            --config "$HERMES_HOME/config.yaml"
 
       - name: Verify free /model catalog
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
           unset VERIFY_FREE_UNIT
@@ -256,10 +259,7 @@ jobs:
       - name: Pick free model
         id: model
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_MODELS_FILE: ${{ github.workspace }}/.hermes/free-models.json
         run: |
           set -euo pipefail
           if [ -n "${PIN_MODEL:-}" ]; then
@@ -293,8 +293,15 @@ jobs:
           set -euo pipefail
           if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then echo "missing TELEGRAM_BOT_TOKEN"; exit 1; fi
           if [ -z "${ALLOWED_CHAT_ID:-}" ]; then echo "missing ALLOWED_CHAT_ID"; exit 1; fi
-          umask 077
-          printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_ALLOWED_USERS=%s\n' "$TELEGRAM_BOT_TOKEN" "$ALLOWED_CHAT_ID" > "$HERMES_HOME/.env"
+          python3 - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path(os.environ["HERMES_HOME"]) / "hermes-agent"))
+          from hermes_cli.config import save_env_value_secure
+          save_env_value_secure("TELEGRAM_BOT_TOKEN", os.environ["TELEGRAM_BOT_TOKEN"])
+          save_env_value_secure("TELEGRAM_ALLOWED_USERS", os.environ["ALLOWED_CHAT_ID"])
+          PY
           chmod 600 "$HERMES_HOME/.env"
 
       - name: Verify Telegram bot identity
@@ -309,10 +316,6 @@ jobs:
       - name: Run Hermes gateway
         env:
           STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -euo pipefail
           python3 scripts/gateway_loop.py

@@ -372,6 +372,9 @@ index 00000000..919de2d0
 +            if content.split(maxsplit=1)[0].lower() == "/key":
 +                self._key_pending_pop(source)
 +            return None
++        self._key_pending_pop(source)
++        if "\n" in content or "\r" in content:
++            return "يجب أن يكون المفتاح في سطر واحد؛ لم يُحفظ. ابدأ طلبًا جديدًا لإدخاله."
 +        return await self._store_and_reply(str(entry["provider"]), content, event)
 +
 +    # ---------------------------------------------------------------- commands
@@ -464,72 +467,82 @@ index 00000000..919de2d0
 +        from hermes_cli.config import save_env_value_secure
 +
 +        env_name, label = API_KEYS[provider]
++        if "\n" in key or "\r" in key:
++            return "يجب أن يكون المفتاح في سطر واحد؛ لم يُحفظ."
 +        try:
 +            save_env_value_secure(env_name, key)
 +        except Exception as exc:
 +            return f"لم أستطع حفظ المفتاح: {type(exc).__name__}."
 +        os.environ[env_name] = key
-+        unlock = await self._unlock_provider_catalog(provider)
-+        suffix = f" {unlock}" if unlock else ""
 +        if os.environ.get("HERMES_KEY_VERIFY", "1") == "0":
-+            return f"تم حفظ مفتاح {label} في .env بصلاحية 0600.{suffix}"
++            return f"تم حفظ مفتاح {label} في .env بصلاحية 0600."
 +        try:
 +            ok, detail = await asyncio.to_thread(self._test_api_key, provider, key)
 +        except Exception as exc:
 +            ok, detail = False, type(exc).__name__
 +        if ok:
++            refresh = await self._unlock_provider_catalog(provider)
++            suffix = f" {refresh}" if refresh else ""
 +            return f"تم حفظ مفتاح {label} وتجربة الاتصال نجحت.{suffix}"
-+        return f"تم حفظ مفتاح {label}، لكن تجربة الاتصال فشلت ({detail}). راجع المفتاح أو استخدم /key remove.{suffix}"
++        return f"تم حفظ مفتاح {label}، لكن تجربة الاتصال فشلت ({detail}). راجع المفتاح أو أرسل طلبًا بحذفه."
 +
 +    async def _unlock_provider_catalog(self, provider: str) -> str:
-+        """Refresh matching models only when they were already live-verified keyless entries."""
++        """Refresh free listings and live-test them after a provider key is validated."""
 +        import json
 +        import subprocess
 +        import sys
 +        from pathlib import Path
 +
++        if provider not in {"openrouter", "opencode", "nvidia", "groq"}:
++            return ""
 +        home = Path(os.environ.get("HERMES_HOME") or "~/.hermes").expanduser()
 +        catalog = home / "free-models.json"
-+        if not catalog.exists():
-+            return ""
++        repo = Path(os.environ.get("PUBLIC_REPO") or "").expanduser()
++        refresh_script = repo / "scripts" / "free_models.py"
++        configure_script = repo / "scripts" / "configure_free_catalog.py"
++        if not refresh_script.is_file() or not configure_script.is_file():
++            return "لم أجد سكربت تحديث النماذج؛ حُفظ المفتاح لكن لم أستطع اختبار النماذج المجانية."
 +        try:
-+            data = json.loads(catalog.read_text(encoding="utf-8"))
-+            changed = False
-+            for item in data.get("models") or []:
-+                if (
-+                    str(item.get("provider") or "") != provider
-+                    or not item.get("free")
-+                    or item.get("requires_key")
-+                    or not item.get("verified")
-+                    or item.get("verification_method") != "live chat request"
-+                ):
++            from hermes_cli.config_env_routing import read_env_setting
++            for env_name, _ in API_KEYS.values():
++                if os.environ.get(env_name):
 +                    continue
-+                if not item.get("usable"):
-+                    item["usable"] = True
-+                    changed = True
-+            if not changed:
-+                return ""
-+            with catalog.open("w", encoding="utf-8") as fh:
-+                json.dump(data, fh, ensure_ascii=False, indent=2)
-+                fh.write(chr(10))
-+
-+            repo = os.environ.get("PUBLIC_REPO")
-+            script = Path(repo) / "scripts" / "configure_free_catalog.py" if repo else None
-+            if script is None or not script.exists():
-+                return "وتم تحديث الكاتالوج؛ إذا لم تظهر الموديلات في /model استخدم /reload أو /restart."
-+            config = home / "config.yaml"
-+            result = await asyncio.to_thread(
++                value = read_env_setting(env_name)
++                if value:
++                    os.environ[env_name] = str(value)
++            refreshed = await asyncio.to_thread(
 +                subprocess.run,
-+                [sys.executable, str(script), "--catalog", str(catalog), "--config", str(config)],
++                [sys.executable, str(refresh_script), "--output", str(catalog)],
++                cwd=str(repo),
++                env=os.environ.copy(),
++                capture_output=True,
++                text=True,
++                timeout=600,
++            )
++            if refreshed.returncode != 0:
++                return "تعذّر تحديث قائمة النماذج أو اختبارها الآن؛ المفتاح حُفظ، وسأبقي النماذج غير المختبرة مخفية."
++            config = home / "config.yaml"
++            configured = await asyncio.to_thread(
++                subprocess.run,
++                [sys.executable, str(configure_script), "--catalog", str(catalog), "--config", str(config)],
++                cwd=str(repo),
++                env=os.environ.copy(),
 +                capture_output=True,
 +                text=True,
 +                timeout=60,
 +            )
-+            if result.returncode == 0:
-+                return " وتم تحديث مزوّد الـ /model من الكاتالوج."
-+            return " وتم تحديث الكاتالوج، لكن تحديث إعدادات الـ /model لم يكتمل."
++            if configured.returncode != 0:
++                return "تم اختبار الفهرس، لكن تحديث إعدادات النماذج لم يكتمل."
++            data = json.loads(catalog.read_text(encoding="utf-8"))
++            passed = sum(
++                1 for item in data.get("models") or []
++                if item.get("provider") == provider and item.get("free")
++                and item.get("verified") and item.get("usable")
++            )
++            label = API_KEYS[provider][1]
++            return f"اختُبرت النماذج المجانية لـ {label}: {passed} اجتازت الفحص وأصبحت متاحة للاختيار."
 +        except Exception as exc:
-+            return f" وتم حفظ المفتاح لكن تحديث الكاتالوج تعطّل ({type(exc).__name__})."
++            return f"تعذّر تحديث فهرس النماذج بعد حفظ المفتاح ({type(exc).__name__})؛ النماذج غير المختبرة ستظل مخفية."
 +
 +    def _test_api_key(self, provider: str, key: str) -> tuple[bool, str]:
 +        urls = {
@@ -1022,7 +1035,7 @@ index 00000000..3bea7305
 +PROVIDER_KEY_SCHEMA = {
 +    "name": "provider_key_set",
 +    "description": (
-+        "Store a provider API key through Hermes' /key flow (.env 0600); this does not unlock untested models. "
++        "Store a provider API key through Hermes' secure key flow, validate it, refresh free candidates, and live-test them. "
 +        "Ask the user for the value first; never invent one. Providers: openrouter, nvidia, groq, opencode, kilocode, nous."
 +    ),
 +    "parameters": {

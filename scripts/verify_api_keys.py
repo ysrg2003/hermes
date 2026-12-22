@@ -111,6 +111,13 @@ def main() -> int:
         assert "تم حذف" in removed, removed
         assert f"OPENROUTER_API_KEY={key}" not in env_path.read_text(), "key still present after remove"
 
+        multiline_start = _Event("/key openrouter")
+        _run(handle(multiline_start))
+        multiline_reply = _run(pending_reply(_Event("line one\nline two"), multiline_start.source))
+        assert "سطر واحد" in multiline_reply, multiline_reply
+        assert not runner._key_pending, "invalid provider key remained pending"
+        assert "OPENROUTER_API_KEY=" not in env_path.read_text(), "multiline provider key was saved"
+
         # A general vault entry must be encrypted, hidden from list, bindable to an env
         # var, and removable without leaking the value.
         vault_start = _Event("/vault set github_token")
@@ -166,7 +173,7 @@ def main() -> int:
             {
                 "provider": "openrouter", "model": "openrouter/free", "free": True,
                 "requires_key": True, "api_key_env": "OPENROUTER_API_KEY",
-                "verified": True, "usable": True,
+                "verified": False, "usable": False,
                 "verification_method": "live chat request",
             },
             {
@@ -174,18 +181,31 @@ def main() -> int:
                 "requires_key": False, "verified": True, "usable": True,
                 "verification_method": "live chat request",
             },
-        ]}), encoding="utf-8")
+        ], "free_candidate_counts": {"kilocode": 1, "openrouter": 1},
+            "provider_policies": free_models.PROVIDER_POLICIES,
+            "free_candidate_model_samples": {"kilocode": ["kilo-auto/free"], "openrouter": ["openrouter/free"]}}), encoding="utf-8")
+        groups = provider_groups()
+        group_text = chr(10).join(format_provider_groups(groups, "free-kilocode"))
+        assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
+        assert "1 free candidates; 0 live-verified" in group_text, group_text
+        assert "openrouter/free" not in group_text, group_text
+        pending_picker = merge_catalog_picker_providers([
+            {"slug": "free-openrouter", "models": ["openrouter/free"], "total_models": 1},
+        ])
+        assert len(pending_picker) == 1 and pending_picker[0]["needs_key"], pending_picker
+        assert pending_picker[0]["usable_models"] == [], pending_picker
         _run(handle(_Event("/key openrouter")))
         second_key = "sk-test-2"
         stored2 = _run(pending_reply(_Event(second_key), _Event(second_key).source))
         assert "تم حفظ" in stored2, stored2
+        assert not runner._key_pending, "provider-key follow-up remained pending after capture"
         unlocked = json.loads(catalog.read_text(encoding="utf-8"))["models"]
         assert next(m for m in unlocked if m["provider"] == "openrouter").get("usable") is False
         assert next(m for m in unlocked if m["provider"] == "kilocode").get("usable") is True
         groups = provider_groups()
         group_text = chr(10).join(format_provider_groups(groups, "free-kilocode"))
-        assert "Kilo" in group_text and "OpenRouter" not in group_text, group_text
-        assert "key needed" not in group_text, group_text
+        assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
+        assert "1 free candidates; 0 live-verified" in group_text, group_text
         assert "kilo-auto/free" in group_text and "openrouter/free" not in group_text, group_text
 
         # The interactive picker must expose only live-verified entries whose

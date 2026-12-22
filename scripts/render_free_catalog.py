@@ -14,15 +14,24 @@ def render(catalog: dict) -> str:
         model for model in catalog.get("models") or []
         if is_live_verified_free_model(model)
     ]
+    verified_by_provider: dict[str, int] = {}
+    for model in models:
+        provider = str(model.get("provider") or "")
+        verified_by_provider[provider] = verified_by_provider.get(provider, 0) + 1
+    candidate_counts = catalog.get("free_candidate_counts")
+    if not isinstance(candidate_counts, dict):
+        candidate_counts = dict(verified_by_provider)
+    providers = sorted(set(candidate_counts) | set(verified_by_provider))
     lines = [
         "## Live-verified free models",
         "",
         f"Models generated: {catalog['generated_at']}",
         f"Provider policies checked: {catalog.get('policy_checked_at', 'unknown')}",
         "",
-        "Only models that are free and passed a live chat probe with configured credentials are included below. "
-        "Kilo is restricted to Nemotron 3 Ultra (free) and Nemotron 3.5 Super VL (free). "
-        "Keyed-provider models are omitted until their key is configured; Nous OAuth is not probed here. "
+        "Candidate counts include free offers advertised by each source. A model is selectable only after it passes "
+        "a live chat probe with the provider's required credentials. Kilo is restricted to Nemotron 3 Ultra (free) "
+        "and Nemotron 3.5 Super VL (free); keyed-provider candidate counts remain visible before keys are configured. "
+        "Nous OAuth is not probed here. "
         "The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. "
         "See each linked provider policy for current details.",
         "",
@@ -47,15 +56,12 @@ def render(catalog: dict) -> str:
         "",
         f"- Live-verified free models: {len(models)}",
         "",
-        "| Provider | Live-verified models |",
-        "| --- | ---: |",
+        "| Provider | Free candidates | Live-verified models |",
+        "| --- | ---: | ---: |",
     ])
-    by_provider = {}
-    for model in models:
-        row = by_provider.setdefault(model["provider"], 0)
-        by_provider[model["provider"]] = row + 1
-    for provider in sorted(by_provider):
-        lines.append(f"| {provider} | {by_provider[provider]} |")
+    for provider in providers:
+        candidates = max(0, int(candidate_counts.get(provider, verified_by_provider.get(provider, 0))))
+        lines.append(f"| {provider} | {candidates} | {verified_by_provider.get(provider, 0)} |")
 
     lines.extend(["", "### Live-verified free models", ""])
     if models:
