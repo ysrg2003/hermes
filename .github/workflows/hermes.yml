@@ -53,6 +53,16 @@ env:
   CONTEXT_BRANCH_PERCENT: "70"
 
 jobs:
+  verify-telegram:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check bot identity
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]; print("BOT_USERNAME=" + d["username"])'
+
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -238,6 +248,16 @@ jobs:
           umask 077
           printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_ALLOWED_USERS=%s\n' "$TELEGRAM_BOT_TOKEN" "$ALLOWED_CHAT_ID" > "$HERMES_HOME/.env"
           chmod 600 "$HERMES_HOME/.env"
+
+      - name: Verify Telegram bot identity
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "HERMES_HOME=$HERMES_HOME"
+          curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]; print("BOT_USERNAME=" + d["username"])'
+          hermes tools list 2>/dev/null | grep -E 'vault_set|vault_list' || echo "vault tools not listed"
+          ls -la "$HERMES_HOME/vault" 2>/dev/null || echo "no vault dir"
 
       - name: Run Hermes gateway
         env:
