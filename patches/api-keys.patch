@@ -364,7 +364,7 @@ index 00000000..919de2d0
 +        entry = self._key_pending_get(source)
 +        if entry is None:
 +            return None
-+        content = str(getattr(event, "content", "") or "").strip()
++        content = str(getattr(event, "text", "") or getattr(event, "content", "") or "").strip()
 +        if not content:
 +            self._key_pending_set(source, str(entry["provider"]))
 +            return "أرسل المفتاح في الرسالة التالية، أو /key cancel لإلغاء."
@@ -619,7 +619,7 @@ index 00000000..8520ceea
 +        entry = _vault_pending_get(self, source)
 +        if entry is None:
 +            return None
-+        content = str(getattr(event, "content", "") or "").strip()
++        content = str(getattr(event, "text", "") or getattr(event, "content", "") or "").strip()
 +        if not content:
 +            _vault_pending_set(self, source, str(entry["name"]))
 +            return "أرسل القيمة في الرسالة التالية، أو /vault cancel لإلغاء."
