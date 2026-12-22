@@ -67,8 +67,8 @@ class FreeModelPolicyTests(unittest.TestCase):
             free_models.KILO_CHAT,
             {
                 "model": model,
-                "messages": [{"role": "user", "content": "reply OK"}],
-                "max_tokens": 1,
+                "messages": [{"role": "user", "content": "Reply with a short plain-text acknowledgement."}],
+                "max_tokens": 16,
             },
             timeout=25,
         )

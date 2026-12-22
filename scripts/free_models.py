@@ -561,7 +561,15 @@ def _verify(item: dict[str, Any], keys: dict[str, str]) -> tuple[bool, str]:
     provider = item["provider"]
     model = item["model"]
     if provider == "kilocode":
-        ok, detail = _post_json(KILO_CHAT, {"model": model, "messages": [{"role": "user", "content": "reply OK"}], "max_tokens": 1}, timeout=25)
+        ok, detail = _post_json(
+            KILO_CHAT,
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": "Reply with a short plain-text acknowledgement."}],
+                "max_tokens": 16,
+            },
+            timeout=25,
+        )
         return ok, ("chat ok: " + detail) if ok else detail
     if provider == "openrouter":
         key = keys.get("OPENROUTER_API_KEY", "")
@@ -730,6 +738,8 @@ def build(keys: dict[str, str]) -> dict[str, Any]:
         if item.get("requires_key") and not keys.get(key_for.get(item["provider"], ""), ""):
             continue
         ok, detail = _verify(item, keys)
+        if item["provider"] == "kilocode" and not ok:
+            print(f"Kilo live probe failed for {item['model']}: {detail}", file=sys.stderr)
         item["verified"] = ok
         item["verification"] = detail[:400]
         item["verification_method"] = (
