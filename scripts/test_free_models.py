@@ -67,8 +67,8 @@ class FreeModelPolicyTests(unittest.TestCase):
             free_models.KILO_CHAT,
             {
                 "model": model,
-                "messages": [{"role": "user", "content": "Reply with a short plain-text acknowledgement."}],
-                "max_tokens": 16,
+                "messages": [{"role": "user", "content": "Reply only with the word OK."}],
+                "max_tokens": 500,
             },
             timeout=25,
         )
@@ -459,7 +459,7 @@ class FreeModelPolicyTests(unittest.TestCase):
                 ):
                     ok, detail = free_models._post_json("https://provider.invalid", {})
                 self.assertFalse(ok)
-                self.assertEqual(detail, "empty response content")
+                self.assertIn("empty response content", detail)
 
     def test_catalog_attaches_access_policy_to_each_model(self):
         sample = {

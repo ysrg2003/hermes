@@ -221,7 +221,12 @@ def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str] | None
         message = choices[0].get("message") or {}
         content = message.get("content")
         if not isinstance(content, str) or not content.strip():
-            return False, "empty response content"
+            finish_reason = choices[0].get("finish_reason") or "unknown"
+            message_fields = ",".join(sorted(message))
+            return False, (
+                f"empty response content (finish_reason={finish_reason}; "
+                f"message_fields={message_fields or 'none'})"
+            )
         return True, content[:80]
     except urllib.error.HTTPError as exc:
         detail = f"HTTP {exc.code}"
@@ -565,8 +570,8 @@ def _verify(item: dict[str, Any], keys: dict[str, str]) -> tuple[bool, str]:
             KILO_CHAT,
             {
                 "model": model,
-                "messages": [{"role": "user", "content": "Reply with a short plain-text acknowledgement."}],
-                "max_tokens": 16,
+                "messages": [{"role": "user", "content": "Reply only with the word OK."}],
+                "max_tokens": 500,
             },
             timeout=25,
         )
