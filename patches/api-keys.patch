@@ -369,8 +369,9 @@ index 00000000..919de2d0
 +            self._key_pending_set(source, str(entry["provider"]))
 +            return "أرسل المفتاح في الرسالة التالية، أو /key cancel لإلغاء."
 +        if content.startswith("/"):
-+            self._key_pending_set(source, str(entry["provider"]))
-+            return "الرسالة تبدأ بـ / وهذا ليس مفتاحًا. أرسل المفتاح فقط، أو /key cancel لإلغاء."
++            if content.split(maxsplit=1)[0].lower() == "/key":
++                self._key_pending_pop(source)
++            return None
 +        return await self._store_and_reply(str(entry["provider"]), content, event)
 +
 +    # ---------------------------------------------------------------- commands
@@ -619,11 +620,13 @@ index 00000000..8520ceea
 +        if entry is None:
 +            return None
 +        content = str(getattr(event, "content", "") or "").strip()
-+        if not content or content.startswith("/"):
++        if not content:
 +            _vault_pending_set(self, source, str(entry["name"]))
-+            if not content:
-+                return "أرسل القيمة في الرسالة التالية، أو /vault cancel لإلغاء."
-+            return "الرسالة تبدأ بـ / وهذا ليس قيمة. أرسل القيمة فقط، أو /vault cancel لإلغاء."
++            return "أرسل القيمة في الرسالة التالية، أو /vault cancel لإلغاء."
++        if content.startswith("/"):
++            if content.split(maxsplit=1)[0].lower() == "/vault":
++                _vault_pending_pop(self, source)
++            return None
 +        return await self._vault_store(str(entry["name"]), content, event, one_step=False)
 +
 +    async def _vault_store(self, name: str, value: str, event: Any, *, one_step: bool) -> str:
