@@ -55,6 +55,7 @@ The workflow enables the same 17 built-in toolsets available locally and fails t
 ## Releases
 
 - `v2.0.0`: vault-first setup with `/key`, `/vault`, `/login` in the Telegram menu, two-step secure vault entry, agent vault policy, and startup notice.
+- `v2.0.1`: explicit vault policy — browser vault for logins/payment/address only; use `/vault`/`vault_set` for API tokens/generic secrets.
 - `v1.0.0`: approved Nous login-only release.
 
 See `CHANGELOG.md` for details.
@@ -72,6 +73,8 @@ To unlock more, add these GitHub Actions secrets and re-run the workflow: `OPENR
 The browser vault is for saved page logins, not provider API keys. From a private Telegram DM with the bot, send `/key openrouter` and then the key in the next message (or `/key openrouter <key>` in one message). The gateway stores it in `$HERMES_HOME/.env` with mode 0600 through Hermes' normal credential lifecycle, adds it to the running process, and never echoes it. Use `/key list` to see which providers are set (names only) and `/key remove <provider>` to delete one. The command is DM/admin-only; a pending key entry expires after five minutes. If a provider was configured before the key arrived and the gateway does not pick it up live, `/restart` or the next 5.5-hour chain applies it.
 
 `/key` and `/vault` are registered native gateway slash commands (Telegram command menu and `/help`) and are also available to the assistant as tools (`vault_set`, `vault_list`, `vault_remove`, `vault_bind_env`, `vault_unbind_env`, `provider_key_set`). The assistant should ask the user for the value, then call the tool; it never guesses or echoes a secret. For arbitrary secrets (GitHub tokens, corporate APIs, future providers), use `/vault` instead of guessing a provider: `/vault set <name>` then the value in the next message (or `/vault set <name> <value>` one-step), `/vault list` for names/env bindings only, `/vault env <name> <ENV_VAR>` to expose a value to the running gateway process, `/vault unenv <name>` to unbind, and `/vault remove <name>` to delete. Values are encrypted at rest under `$HERMES_HOME/vault/` with a 0600 key and 0700 directory; the gateway never echoes them. A one-step value may remain in the chat log, so prefer the two-step form. `/vault` is DM/admin-only and pending entries expire after five minutes.
+
+The browser vault (`hermes vault add`) is different: it only accepts `--kind login|payment|address` for saved page logins, payment methods, and addresses. Do not use it for API tokens or generic secrets; use `/vault set <name>`/`vault_set` for those, which is the encrypted chat secrets vault under `$HERMES_HOME/vault/secrets.json.enc` + `secrets.key`.
 
 ## One-time setup
 
