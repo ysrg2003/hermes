@@ -393,7 +393,7 @@ def main() -> int:
         assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
         merged = merge_catalog_picker_providers(fake_providers)
         by_slug = {p["slug"]: p for p in merged}
-        assert set(by_slug) == {"free-kilocode", "free-openrouter"}, by_slug
+        assert set(by_slug) == {"free-kilocode", "free-openrouter", "nous", "free-cloudflare"}, by_slug
         assert by_slug["free-openrouter"]["models"] == ["openrouter/free"]
         if previous_openrouter_key is None:
             os.environ.pop("OPENROUTER_API_KEY", None)
