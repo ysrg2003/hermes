@@ -154,7 +154,8 @@ jobs:
           git -C "$SOURCE_DIR" reset --hard "${{ env.HERMES_COMMIT }}"
           rm -f "$SOURCE_DIR/gateway/slash_commands_keys.py" "$SOURCE_DIR/gateway/slash_commands_vault.py" "$SOURCE_DIR/gateway/secrets_vault.py" "$SOURCE_DIR/hermes_cli/free_models.py" "$SOURCE_DIR/tools/secrets_tools.py"
           git -C "$SOURCE_DIR" apply --recount "$PATCH"
-          sed -i 's/\r$//' "$API_PATCH"
+          tr -d '\015' < "$API_PATCH" > "$RUNNER_TEMP/api-keys.patch"
+          API_PATCH="$RUNNER_TEMP/api-keys.patch"
           git -C "$SOURCE_DIR" apply --recount "$API_PATCH"
           cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
           export VERIFY_FREE_UNIT=1
