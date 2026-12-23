@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T17:43:53.513021+00:00",
+  "generated_at": "2026-12-23T09:45:20.230615+00:00",
   "sources": {
     "kilo": "https://ai-gateway.kilo.ai/api/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
@@ -9,7 +9,7 @@
     "nous": "https://inference-api.nousresearch.com/v1/models"
   },
   "errors": {},
-  "policy_checked_at": "2026-12-22T17:43:53.513021+00:00",
+  "policy_checked_at": "2026-12-23T09:45:20.230615+00:00",
   "provider_policies": {
     "kilocode": {
       "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
@@ -90,7 +90,7 @@
   },
   "free_candidate_counts": {
     "kilocode": 2,
-    "openrouter": 16,
+    "openrouter": 15,
     "opencode": 10,
     "google": 5,
     "cloudflare": 0
@@ -102,10 +102,10 @@
     ],
     "openrouter": [
       "prime-intellect/intellect-4:free",
-      "scaledown/toolcall-fast:free",
       "~recursive/flint-latest:free",
       "recursive/flint-v1.1:free",
-      "scaledown/toolcall:free"
+      "scaledown/toolcall:free",
+      "liquid/lfm-3-1.7b:free"
     ],
     "opencode": [
       "big-pickle",
@@ -124,10 +124,55 @@
     "cloudflare": []
   },
   "counts": {
-    "total": 0,
-    "usable": 0,
-    "free": 0,
-    "by_provider": {}
+    "total": 2,
+    "usable": 2,
+    "free": 2,
+    "by_provider": {
+      "kilocode": 2
+    }
   },
-  "models": []
+  "models": [
+    {
+      "provider": "kilocode",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "source": "kilo",
+      "url": "https://kilo.ai/docs/gateway/models-and-providers",
+      "free": true,
+      "chat": true,
+      "tools": true,
+      "requires_key": false,
+      "pricing": {
+        "prompt": "0",
+        "completion": "0"
+      },
+      "verified": true,
+      "verification": "chat ok: OK",
+      "verification_method": "live chat response with nonempty assistant text",
+      "usable": true,
+      "verified_at": "2026-12-23T09:45:20.230615+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null
+    },
+    {
+      "provider": "kilocode",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "source": "kilo",
+      "url": "https://kilo.ai/docs/gateway/models-and-providers",
+      "free": true,
+      "chat": true,
+      "tools": true,
+      "requires_key": false,
+      "pricing": {
+        "prompt": "0",
+        "completion": "0"
+      },
+      "verified": true,
+      "verification": "chat ok: OK",
+      "verification_method": "live chat response with nonempty assistant text",
+      "usable": true,
+      "verified_at": "2026-12-23T09:45:20.230615+00:00",
+      "limit_policy": "kilocode",
+      "api_key_env": null
+    }
+  ]
 }

@@ -1,7 +1,7 @@
 ## Live-verified free models
 
-Models generated: 2026-12-22T17:43:53.513021+00:00
-Provider policies checked: 2026-12-22T17:43:53.513021+00:00
+Models generated: 2026-12-23T09:45:20.230615+00:00
+Provider policies checked: 2026-12-23T09:45:20.230615+00:00
 
 Candidate counts include advertised models that pass each provider's free-eligibility rules; entries with unknown eligibility are excluded. A model is selectable only after it passes a live chat probe with the provider's required credentials. Kilo is restricted to Nemotron 3 Ultra (free) and Nemotron 3.5 Super VL (free); keyed-provider candidate counts remain visible before keys are configured. Nous OAuth is not probed here. The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. See each linked provider policy for current details.
 
@@ -16,16 +16,17 @@ Candidate counts include advertised models that pass each provider's free-eligib
 | [opencode](https://opencode.ai/docs/zen/) | Live Zen catalog reports zero for all published model cost dimensions | Yes | OpenCode Zen API key | Free offers are listed, but no fixed request allowance is published (Account/provider; exact free-model quota scope not published) | Not published — Not published | Honor Retry-After when present; otherwise back off and fall back to another provider. Do not assume a reset time. |
 | [openrouter](https://openrouter.ai/docs/faq) · [quota](https://openrouter.ai/docs/client-sdks/typescript/models/freemodeldailyrequests) | Live model catalog reports zero for every published price dimension | Yes | OpenRouter API key | 50 free-model requests/day by default; 1,000/day after at least $10 in credits have been purchased (Account-wide across free models) | Daily — UTC midnight | Honor Retry-After when present; otherwise wait for UTC midnight or select another provider. Do not retry in a tight loop. |
 
-- Live-verified free models: 0
+- Live-verified free models: 2
 
 | Provider | Free candidates | Live-verified models |
 | --- | ---: | ---: |
 | cloudflare | 0 | 0 |
 | google | 5 | 0 |
-| kilocode | 2 | 0 |
+| kilocode | 2 | 2 |
 | opencode | 10 | 0 |
-| openrouter | 16 | 0 |
+| openrouter | 15 | 0 |
 
 ### Live-verified free models
 
-- none
+- `kilocode/nvidia/nemotron-3-ultra-550b-a55b:free` — chat ok: OK (API key required: no)
+- `kilocode/nvidia/nemotron-3.5-super-vl:free` — chat ok: OK (API key required: no)
