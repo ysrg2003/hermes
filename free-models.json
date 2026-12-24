@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T09:45:20.230615+00:00",
+  "generated_at": "2026-12-24T10:00:25.691088+00:00",
   "sources": {
     "kilo": "https://ai-gateway.kilo.ai/api/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
@@ -9,7 +9,7 @@
     "nous": "https://inference-api.nousresearch.com/v1/models"
   },
   "errors": {},
-  "policy_checked_at": "2026-12-23T09:45:20.230615+00:00",
+  "policy_checked_at": "2026-12-24T10:00:25.691088+00:00",
   "provider_policies": {
     "kilocode": {
       "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
@@ -91,7 +91,7 @@
   "free_candidate_counts": {
     "kilocode": 2,
     "openrouter": 15,
-    "opencode": 10,
+    "opencode": 9,
     "google": 5,
     "cloudflare": 0
   },
@@ -124,35 +124,14 @@
     "cloudflare": []
   },
   "counts": {
-    "total": 2,
-    "usable": 2,
-    "free": 2,
+    "total": 1,
+    "usable": 1,
+    "free": 1,
     "by_provider": {
-      "kilocode": 2
+      "kilocode": 1
     }
   },
   "models": [
-    {
-      "provider": "kilocode",
-      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-      "source": "kilo",
-      "url": "https://kilo.ai/docs/gateway/models-and-providers",
-      "free": true,
-      "chat": true,
-      "tools": true,
-      "requires_key": false,
-      "pricing": {
-        "prompt": "0",
-        "completion": "0"
-      },
-      "verified": true,
-      "verification": "chat ok: OK",
-      "verification_method": "live chat response with nonempty assistant text",
-      "usable": true,
-      "verified_at": "2026-12-23T09:45:20.230615+00:00",
-      "limit_policy": "kilocode",
-      "api_key_env": null
-    },
     {
       "provider": "kilocode",
       "model": "nvidia/nemotron-3.5-super-vl:free",
@@ -170,7 +149,7 @@
       "verification": "chat ok: OK",
       "verification_method": "live chat response with nonempty assistant text",
       "usable": true,
-      "verified_at": "2026-12-23T09:45:20.230615+00:00",
+      "verified_at": "2026-12-24T10:00:25.691088+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     }
