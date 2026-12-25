@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T10:00:25.691088+00:00",
+  "generated_at": "2026-12-25T10:06:19.343898+00:00",
   "sources": {
     "kilo": "https://ai-gateway.kilo.ai/api/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
@@ -9,7 +9,7 @@
     "nous": "https://inference-api.nousresearch.com/v1/models"
   },
   "errors": {},
-  "policy_checked_at": "2026-12-24T10:00:25.691088+00:00",
+  "policy_checked_at": "2026-12-25T10:06:19.343898+00:00",
   "provider_policies": {
     "kilocode": {
       "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
@@ -149,7 +149,7 @@
       "verification": "chat ok: OK",
       "verification_method": "live chat response with nonempty assistant text",
       "usable": true,
-      "verified_at": "2026-12-24T10:00:25.691088+00:00",
+      "verified_at": "2026-12-25T10:06:19.343898+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     }
