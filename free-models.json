@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T11:05:08.816090+00:00",
+  "generated_at": "2026-12-29T10:41:15.039339+00:00",
   "sources": {
     "kilo": "https://ai-gateway.kilo.ai/api/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
@@ -9,7 +9,7 @@
     "nous": "https://inference-api.nousresearch.com/v1/models"
   },
   "errors": {},
-  "policy_checked_at": "2026-12-28T11:05:08.816090+00:00",
+  "policy_checked_at": "2026-12-29T10:41:15.039339+00:00",
   "provider_policies": {
     "kilocode": {
       "free_evidence": "Live model catalog marks the entry free or reports zero prices; positive price dimensions are rejected",
@@ -89,7 +89,7 @@
     }
   },
   "free_candidate_counts": {
-    "kilocode": 2,
+    "kilocode": 1,
     "openrouter": 15,
     "opencode": 9,
     "google": 5,
@@ -97,8 +97,7 @@
   },
   "free_candidate_model_samples": {
     "kilocode": [
-      "nvidia/nemotron-3.5-super-vl:free",
-      "nvidia/nemotron-3-ultra-550b-a55b:free"
+      "nvidia/nemotron-3.5-super-vl:free"
     ],
     "openrouter": [
       "prime-intellect/intellect-4:free",
@@ -149,7 +148,7 @@
       "verification": "chat ok: OK",
       "verification_method": "live chat response with nonempty assistant text",
       "usable": true,
-      "verified_at": "2026-12-28T11:05:08.816090+00:00",
+      "verified_at": "2026-12-29T10:41:15.039339+00:00",
       "limit_policy": "kilocode",
       "api_key_env": null
     }

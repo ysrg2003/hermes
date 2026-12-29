@@ -1,7 +1,7 @@
 ## Live-verified free models
 
-Models generated: 2026-12-28T11:05:08.816090+00:00
-Provider policies checked: 2026-12-28T11:05:08.816090+00:00
+Models generated: 2026-12-29T10:41:15.039339+00:00
+Provider policies checked: 2026-12-29T10:41:15.039339+00:00
 
 Candidate counts include advertised models that pass each provider's free-eligibility rules; entries with unknown eligibility are excluded. A model is selectable only after it passes a live chat probe with the provider's required credentials. Kilo is restricted to Nemotron 3 Ultra (free) and Nemotron 3.5 Super VL (free); keyed-provider candidate counts remain visible before keys are configured. Nous OAuth is not probed here. The active workflow rejects model catalogs older than 36 hours. Limits may vary by account and can change. See each linked provider policy for current details.
 
@@ -22,7 +22,7 @@ Candidate counts include advertised models that pass each provider's free-eligib
 | --- | ---: | ---: |
 | cloudflare | 0 | 0 |
 | google | 5 | 0 |
-| kilocode | 2 | 1 |
+| kilocode | 1 | 1 |
 | opencode | 9 | 0 |
 | openrouter | 15 | 0 |
 
