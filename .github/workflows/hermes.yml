@@ -253,7 +253,7 @@ jobs:
           python3 -m pip install --quiet ruamel.yaml
           cp free-models.json "$HERMES_HOME/free-models.json"
           if ! python3 scripts/free_models.py --output "$HERMES_HOME/free-models.json"; then
-            echo "Provider refresh incomplete; retaining the checked-in catalog and hiding untested models."
+            echo "Provider refresh incomplete; using only models that passed live verification."
           fi
           python3 scripts/configure_free_catalog.py \
             --catalog "$HERMES_HOME/free-models.json" \

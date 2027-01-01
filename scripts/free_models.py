@@ -810,12 +810,15 @@ def main() -> int:
     print(json.dumps(catalog["counts"], ensure_ascii=False))
     for provider, rows in catalog["errors"].items():
         print(f"{provider} error: {rows}", file=sys.stderr)
-    if catalog["errors"]:
-        print("catalog refresh incomplete; leaving existing output untouched", file=sys.stderr)
-        return 2
     with open(args.output, "w", encoding="utf-8") as handle:
         json.dump(catalog, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
+    if catalog["errors"]:
+        print(
+            "catalog refresh incomplete; wrote only models that passed live verification",
+            file=sys.stderr,
+        )
+        return 2
     return 0
 
 

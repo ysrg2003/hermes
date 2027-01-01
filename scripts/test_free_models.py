@@ -356,21 +356,42 @@ class FreeModelPolicyTests(unittest.TestCase):
                 self.assertEqual(free_model.main(["--model", "needs-key"]), 0)
             self.assertEqual(json.loads(stdout.getvalue())["provider"], "free-openrouter")
 
-    def test_incomplete_refresh_preserves_existing_catalog(self):
+    def test_incomplete_refresh_replaces_stale_catalog_with_live_verified_results(self):
         catalog = {
             "counts": {"total": 1, "usable": 1, "free": 1, "by_provider": {"nous": 1}},
             "errors": {"openrouter": "network unavailable"},
+            "models": [{
+                "provider": "openrouter",
+                "model": "verified-openrouter",
+                "free": True,
+                "usable": True,
+                "verified": True,
+            }],
         }
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir, "catalog.json")
-            original = '{"existing":"catalog"}\n'
+            original = json.dumps({
+                "models": [{
+                    "provider": "kilocode",
+                    "model": "stale-kilo-model",
+                    "free": True,
+                    "usable": True,
+                    "verified": True,
+                }],
+            })
             path.write_text(original, encoding="utf-8")
             with (
                 mock.patch.object(free_models.argparse.ArgumentParser, "parse_args", return_value=SimpleNamespace(output=str(path))),
                 mock.patch.object(free_models, "build", return_value=catalog),
             ):
                 self.assertEqual(free_models.main(), 2)
-            self.assertEqual(path.read_text(encoding="utf-8"), original)
+            refreshed = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                [model["model"] for model in refreshed["models"]],
+                ["verified-openrouter"],
+            )
+            self.assertNotIn("stale-kilo-model", str(refreshed["models"]))
+            self.assertEqual(refreshed["errors"], {"openrouter": "network unavailable"})
 
     def test_candidate_counts_are_written_when_no_model_passes_live_probe(self):
         catalog = {
