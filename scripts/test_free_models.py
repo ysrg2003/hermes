@@ -56,6 +56,7 @@ class FreeModelPolicyTests(unittest.TestCase):
         kilo = configure_free_catalog.ENDPOINTS["kilocode"]
         self.assertEqual(kilo["base_url"], "https://ai-gateway.kilo.ai/api/v1")
         self.assertIsNone(kilo["api_key_env"])
+        self.assertEqual(kilo["extra_headers"], {"Authorization": ""})
 
         model = "nvidia/nemotron-3-ultra-550b-a55b:free"
         with mock.patch.object(free_models, "_post_json", return_value=(True, "OK")) as post:

@@ -63,6 +63,52 @@ def main() -> int:
 
     cfg = load_config()
     custom = cfg.get("custom_providers") or []
+    kilo_entry = next(
+        (entry for entry in custom if isinstance(entry, dict) and entry.get("name") == "free-kilocode"),
+        None,
+    )
+    if kilo_entry:
+        assert kilo_entry.get("base_url") == "https://ai-gateway.kilo.ai/api/v1", kilo_entry
+        assert kilo_entry.get("extra_headers") == {"Authorization": ""}, (
+            "Kilo must override Hermes' no-key placeholder so the gateway receives an anonymous request"
+        )
+        import httpx
+        from openai import OpenAI
+        from hermes_cli.config import apply_custom_provider_extra_headers_to_client_kwargs
+
+        client_kwargs = {
+            "api_key": "no-key-required",
+            "base_url": kilo_entry["base_url"],
+        }
+        apply_custom_provider_extra_headers_to_client_kwargs(
+            client_kwargs,
+            kilo_entry["base_url"],
+            custom_providers=custom,
+            provider_name="free-kilocode",
+        )
+        seen = {}
+
+        def inspect_request(request):
+            seen["authorization"] = request.headers.get("authorization")
+            return httpx.Response(200, json={
+                "choices": [{
+                    "message": {"role": "assistant", "content": "OK"},
+                    "finish_reason": "stop",
+                }],
+            })
+
+        with httpx.Client(transport=httpx.MockTransport(inspect_request)) as http_client:
+            client_kwargs["http_client"] = http_client
+            with OpenAI(**client_kwargs) as client:
+                client.chat.completions.create(
+                    model="nvidia/nemotron-3.5-super-vl:free",
+                    messages=[{"role": "user", "content": "Reply OK"}],
+                    max_tokens=1,
+                )
+        assert not seen.get("authorization"), (
+            "Kilo request must not carry the Hermes no-key placeholder as an Authorization bearer"
+        )
+        print("Kilo anonymous auth header override OK")
     excluded = (cfg.get("model_catalog") or {}).get("excluded_providers") or []
     catalog_path = Path(os.environ["HERMES_HOME"]) / "free-models.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))

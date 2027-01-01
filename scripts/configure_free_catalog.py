@@ -17,6 +17,7 @@ ENDPOINTS = {
         "name": "free-kilocode",
         "base_url": "https://ai-gateway.kilo.ai/api/v1",
         "api_key_env": None,
+        "extra_headers": {"Authorization": ""},
     },
     "openrouter": {
         "name": "free-openrouter",
@@ -125,6 +126,8 @@ def main() -> int:
         }
         if spec["api_key_env"]:
             entry["api_key_env"] = spec["api_key_env"]
+        if spec.get("extra_headers"):
+            entry["extra_headers"] = dict(spec["extra_headers"])
         custom.append(entry)
         added.append(f"{spec['name']} ({len(model_ids)})")
 
