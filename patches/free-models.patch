@@ -24,6 +24,18 @@ index 99f75a4e..b3fd38d1 100644
 +
 +        async def _guarded_model_selected(chat_id: str, model_id: str, provider_slug: str) -> str:
 +            row = next((p for p in providers if str(p.get("slug") or "") == provider_slug), None)
++            if (
++                row and row.get("nous_login_action")
++                and provider_slug == str(row.get("slug") or "")
++                and model_id == "nous:login"
++            ):
++                return await self._handle_login_command(event)
++            if (
++                row
++                and str(row.get("slug") or "").lower() in {"nous", "nous-portal", "nousresearch"}
++                and model_id in {str(m) for m in (row.get("models") or [])}
++            ):
++                return await on_model_selected(chat_id, model_id, provider_slug)
 +            usable = {str(m) for m in (row.get("usable_models") or [])} if row else set()
 +            if (
 +                row and row.get("setup_action") and provider_slug == "free-cloudflare"
@@ -88,6 +100,7 @@ index 99f75a4e..b3fd38d1 100644
 +                group_lines.extend(format_provider_groups(groups, display_provider))
 +                group_lines.append("")
 +                group_lines.append("External models are selectable only after a live check; Nous Portal stays native, and unkeyed providers can be configured here.")
++            group_lines.append("Nous Portal: use /login to connect and list your available models.")
 +        except Exception:
 +            group_lines = []
 +
@@ -347,6 +360,25 @@ index 00000000..ed963a9c
 +    """
 +    groups = provider_groups()
 +    out = filter_provider_rows(providers)
++    nous_row = next(
++        (row for row in out if str(row.get("slug") or "").lower() in {"nous", "nous-portal", "nousresearch"}),
++        None,
++    )
++    if nous_row is None:
++        nous_row = {
++            "slug": "nous",
++            "name": "Nous Portal (sign in to list models)",
++            "models": [],
++            "total_models": 0,
++            "is_user_defined": False,
++            "is_current": False,
++        }
++        out.append(nous_row)
++    if not nous_row.get("models"):
++        nous_row["name"] = "Nous Portal (sign in to list models)"
++        nous_row["models"] = ["nous:login"]
++        nous_row["total_models"] = 1
++        nous_row["nous_login_action"] = True
 +    if not groups:
 +        return out
 +    for group in groups:

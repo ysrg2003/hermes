@@ -55,6 +55,22 @@ def main() -> int:
         by_slug = {row["slug"]: row for row in filtered}
         assert by_slug["test"]["models"] == ["kilo-test-free"], filtered
         assert by_slug["nous"]["models"] == ["nous/native-model"], filtered
+        from hermes_cli.free_models import merge_catalog_picker_providers
+
+        native_rows = merge_catalog_picker_providers([
+            {"slug": "nous", "name": "Nous Portal", "models": ["nous/native-model"]},
+        ])
+        native_nous = next(row for row in native_rows if row["slug"] == "nous")
+        assert native_nous["models"] == ["nous/native-model"], native_nous
+        assert not native_nous.get("nous_login_action"), native_nous
+        picker_rows = merge_catalog_picker_providers([
+            {"slug": "nous", "name": "Nous Portal", "models": []},
+        ])
+        nous_row = next(row for row in picker_rows if row["slug"] == "nous")
+        assert nous_row["models"] == ["nous:login"], nous_row
+        assert nous_row["nous_login_action"] is True, nous_row
+        picker_rows = merge_catalog_picker_providers([])
+        assert any(row["slug"] == "nous" and row.get("nous_login_action") for row in picker_rows), picker_rows
         print("free /model filter OK (fixture)")
         return 0
 
@@ -74,18 +90,9 @@ def main() -> int:
         )
         import httpx
         from openai import OpenAI
-        from hermes_cli.config import apply_custom_provider_extra_headers_to_client_kwargs
+        from agent.agent_init import _apply_openai_header_policy
+        from types import SimpleNamespace
 
-        client_kwargs = {
-            "api_key": "no-key-required",
-            "base_url": kilo_entry["base_url"],
-        }
-        apply_custom_provider_extra_headers_to_client_kwargs(
-            client_kwargs,
-            kilo_entry["base_url"],
-            custom_providers=custom,
-            provider_name="free-kilocode",
-        )
         seen = {}
 
         def inspect_request(request):
@@ -97,18 +104,27 @@ def main() -> int:
                 }],
             })
 
+        main_runtime = SimpleNamespace(
+            provider="custom:free-kilocode",
+            requested_provider="custom:free-kilocode",
+            model="nvidia/nemotron-3.5-super-vl:free",
+            base_url=kilo_entry["base_url"],
+            _apply_user_default_headers=lambda: None,
+        )
+        client_kwargs = {"api_key": "no-key-required", "base_url": kilo_entry["base_url"]}
+        _apply_openai_header_policy(main_runtime, client_kwargs)
         with httpx.Client(transport=httpx.MockTransport(inspect_request)) as http_client:
             client_kwargs["http_client"] = http_client
             with OpenAI(**client_kwargs) as client:
                 client.chat.completions.create(
-                    model="nvidia/nemotron-3.5-super-vl:free",
+                    model=main_runtime.model,
                     messages=[{"role": "user", "content": "Reply OK"}],
                     max_tokens=1,
                 )
         assert not seen.get("authorization"), (
-            "Kilo request must not carry the Hermes no-key placeholder as an Authorization bearer"
+            "Hermes main-agent runtime sent Authorization to Kilo; the anonymous route must omit it"
         )
-        print("Kilo anonymous auth header override OK")
+        print("Hermes main-agent Kilo request omits Authorization")
     excluded = (cfg.get("model_catalog") or {}).get("excluded_providers") or []
     catalog_path = Path(os.environ["HERMES_HOME"]) / "free-models.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
@@ -132,11 +148,25 @@ def main() -> int:
         custom_providers=custom,
         excluded_providers=excluded,
     )
+    from hermes_cli.free_models import merge_catalog_picker_providers
+
+    rows = merge_catalog_picker_providers(rows)
     print("rows:", [(r.get("slug"), len(r.get("models") or [])) for r in rows])
     assert rows, "no free provider rows"
-    assert any(str(row.get("slug") or "").lower() == "nous" for row in rows), "Nous Portal missing from /model"
+    nous_row = next(
+        (row for row in rows if str(row.get("slug") or "").lower() in {"nous", "nous-portal", "nousresearch"}),
+        None,
+    )
+    assert nous_row is not None, "Nous Portal missing from /model"
+    assert nous_row.get("models"), f"Nous Portal has neither models nor a login action: {nous_row}"
+    if nous_row.get("nous_login_action"):
+        assert "nous:login" in nous_row["models"], nous_row
     for row in rows:
-        if str(row.get("slug") or "").lower() in {"nous", "nous-portal", "nousresearch"}:
+        if (
+            str(row.get("slug") or "").lower() in {"nous", "nous-portal", "nousresearch"}
+            or row.get("needs_key")
+            or row.get("setup_action")
+        ):
             continue
         bad = [m for m in (row.get("models") or []) if m not in usable]
         assert not bad, f"non-free model leaked: {bad}"
