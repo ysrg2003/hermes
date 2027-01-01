@@ -1,74 +1,58 @@
+diff --git a/gateway/run_busy.py b/gateway/run_busy.py
+index 630006c6..bb72ffdd 100644
+--- a/gateway/run_busy.py
++++ b/gateway/run_busy.py
+@@ -1303,3 +1303,3 @@ class GatewayBusySessionMixin:
+         "kanban", "busy", "yolo", "verbose", "footer", "mute", "help",
+-        "profile", "login", "key", "vault", "tutorial", "update", "version", "autoprune",
++        "profile", "login", "key", "vault", "start", "guide", "tutorial", "update", "version", "autoprune",
+     )
+@@ -1311,3 +1311,3 @@ class GatewayBusySessionMixin:
+         "bundles", "debug", "title", "resume", "branch", "rollback", "diff", "goal",
+-        "loop", "refine", "review", "voice", "curator", "vault", "tutorial",
++        "loop", "refine", "review", "voice", "curator", "vault", "start", "guide", "tutorial",
+     )
 diff --git a/gateway/slash_commands.py b/gateway/slash_commands.py
-index 90bc5235..d077aeb3 100644
+index 90bc5235..e8a2ae2e 100644
 --- a/gateway/slash_commands.py
 +++ b/gateway/slash_commands.py
-@@ -34,6 +34,7 @@ from gateway.slash_commands_model import GatewayModelCommandsMixin
- from gateway.slash_commands_session import GatewaySessionCommandsMixin
- from gateway.slash_commands_keys import GatewayKeyCommandsMixin
+@@ -35,2 +35,3 @@ from gateway.slash_commands_keys import GatewayKeyCommandsMixin
  from gateway.slash_commands_vault import GatewayVaultCommandsMixin
 +from gateway.slash_commands_tutorial import GatewayTutorialCommandsMixin
  from gateway.slash_commands_login import GatewayLoginCommandsMixin
- from gateway.slash_commands_status import GatewayStatusCommandsMixin, history_unreadable
- from hermes_cli.config import atomic_config_write, cfg_get
-@@ -197,6 +198,7 @@ def _local_audio_status_lines(source) -> list[str]:
- class GatewaySlashCommandsMixin(
-     GatewayVaultCommandsMixin,
+@@ -200,2 +201,3 @@ class GatewaySlashCommandsMixin(
      GatewayKeyCommandsMixin,
 +    GatewayTutorialCommandsMixin,
      GatewayLoginCommandsMixin,
-     GatewayModelCommandsMixin,
-     GatewaySessionCommandsMixin,
 diff --git a/gateway/slash_commands_login.py b/gateway/slash_commands_login.py
-index 1b930791..da27fc88 100644
+index 4d48b433..7e344070 100644
 --- a/gateway/slash_commands_login.py
 +++ b/gateway/slash_commands_login.py
-@@ -83,3 +83,5 @@ class GatewayLoginCommandsMixin:
+@@ -83,2 +83,4 @@ class GatewayLoginCommandsMixin:
      async def _handle_login_command(self, event) -> str:
 +        if str(event.get_command_args() or "").strip().lower() in {"tutorial", "setup"}:
 +            return await self._handle_tutorial_command(event)
          src = event.source
-         platform = str(getattr(src.platform, "value", src.platform)).lower()
-         paired_dm = (
-diff --git a/hermes_cli/commands.py b/hermes_cli/commands.py
-index 1091fd74..a701c504 100644
---- a/hermes_cli/commands.py
-+++ b/hermes_cli/commands.py
-@@ -317,5 +317,8 @@ COMMAND_REGISTRY: list[CommandDef] = [
-     CommandDef("vault", "Store or manage arbitrary secrets from chat (/vault set <name> [value])", "Info",
-                gateway_only=True, args_hint="[set|list|remove|env|unenv] <name> [value]",
-                busy_policy="dispatch", desktop="messaging"),
-+    CommandDef("tutorial", "Optional button-guided setup for login and model providers", "Info",
-+               gateway_only=True, args_hint="[start]", busy_policy="dispatch",
-+               desktop="messaging"),
-     CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
-                args_hint="[topup|upgrade]", subcommands=("topup", "upgrade")),
-diff --git a/hermes_cli/commands_platforms.py b/hermes_cli/commands_platforms.py
-index 2b776a47..4e985bda 100644
---- a/hermes_cli/commands_platforms.py
-+++ b/hermes_cli/commands_platforms.py
-@@ -114,7 +114,7 @@ _TELEGRAM_PRIORITY_TIERS: dict[str, tuple[str, ...]] = {
- # Order = rank: everyday, maintenance, mid-turn control, operational.
- _TELEGRAM_MENU_PRIORITY = (
-     "help", "new", "stop", "status", "resume", "model",
--    "login",
-+    "login", "tutorial",
-     "key", "vault",
-     "debug", "restart", "update", "verbose",
-     "approve", "deny", "queue", "steer", "bg", "btw",
 diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutorial.py
 new file mode 100644
-index 00000000..5f62b119
+index 00000000..514aca74
 --- /dev/null
 +++ b/gateway/slash_commands_tutorial.py
-@@ -0,0 +1,33 @@
-+"""Interactive, safe onboarding for Hermes and supported model providers."""
+@@ -0,0 +1,514 @@
++"""Interactive, safe onboarding for Hermes and its hosted account connectors."""
 +from __future__ import annotations
 +
++import asyncio
++import json
 +import logging
-+import os
++import re
 +from typing import Any
++from urllib.parse import urlparse
 +
 +logger = logging.getLogger(__name__)
++
++_GOOGLE_SERVICE = re.compile(r"google|gmail|gdrive", re.IGNORECASE)
++_GITHUB_SERVICE = re.compile(r"github", re.IGNORECASE)
 +
 +
 +def _tutorial_command_event(source: Any, command: str, args: str = "") -> Any:
@@ -76,6 +60,55 @@ index 00000000..5f62b119
 +
 +    text = f"/{command}" + (f" {args}" if args else "")
 +    return MessageEvent(text=text, source=source)
++
++
++def _tutorial_response(raw: Any) -> dict[str, Any]:
++    if isinstance(raw, dict):
++        return raw
++    try:
++        result = json.loads(str(raw))
++    except (TypeError, ValueError):
++        return {"error": str(raw)}
++    return result if isinstance(result, dict) else {"error": "استجابة غير متوقعة من موصل Hermes."}
++
++
++def _tutorial_service_rows(response: dict[str, Any], pattern: re.Pattern[str]) -> list[dict[str, Any]]:
++    rows = response.get("connectors")
++    if not isinstance(rows, list):
++        return []
++    found = []
++    for row in rows:
++        if not isinstance(row, dict):
++            continue
++        slug = str(row.get("connector") or row.get("name") or "").strip()
++        if not slug or not pattern.search(slug):
++            continue
++        label = next(
++            (str(row[key]).strip() for key in ("display_name", "displayName", "title", "label", "name")
++             if row.get(key)),
++            slug.replace("_", " ").replace("-", " ").title(),
++        )
++        found.append({"slug": slug.lower(), "label": label, "connected": bool(row.get("connected"))})
++    return found
++
++
++def _tutorial_connect_links(response: dict[str, Any]) -> list[tuple[str, str]]:
++    targets = response.get("targets")
++    if not isinstance(targets, list):
++        return []
++    links = []
++    for target in targets:
++        if not isinstance(target, dict):
++            continue
++        url = target.get("connect_url")
++        if not isinstance(url, str):
++            continue
++        parsed = urlparse(url)
++        if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
++            continue
++        name = str(target.get("connector") or target.get("name") or "الخدمة")
++        links.append((name, url))
++    return links
 +
 +
 +class GatewayTutorialCommandsMixin:
@@ -115,91 +148,270 @@ index 00000000..5f62b119
 +        if response:
 +            await self._tutorial_send(event, chat_id, str(response))
 +
++    async def _tutorial_manage_connections(self, args: dict[str, Any]) -> dict[str, Any]:
++        from tools.connectors.gateway import config as gateway_config
++        from tools.connectors.tool import manage_connections
++
++        raw = await asyncio.to_thread(
++            manage_connections,
++            args,
++            connectors_available=gateway_config.connectors_available,
++        )
++        return _tutorial_response(raw)
++
 +    async def _tutorial_models_step(self, event: Any, chat_id: str) -> None:
 +        async def selected(selected_chat: str, action: str) -> str:
 +            if action == "open_models":
 +                await self._tutorial_open_models(event, selected_chat)
 +                return "فتحت قائمة النماذج؛ اختر مزودًا أو نموذجًا للمتابعة."
-+            if action == "services":
-+                await self._tutorial_send(
-+                    event, selected_chat,
-+                    "Google AI Studio يفعّل نماذج Gemini فقط، ولا يمنح وصولًا إلى Gmail أو Workspace. "
-+                    "لا يوجد في هذا النشر موصل OAuth لخدمات Google أو GitHub. لا ترسل كلمات المرور أو رموز التحقق. "
-+                    "بعد تهيئة موصل رسمي وموافقتك، يمكن متابعة الربط من خلاله.",
-+                )
-+                await self._tutorial_finish_step(
-+                    event, selected_chat,
-+                    "هذه خطوة توضيحية: موصل Google Workspace/GitHub غير مهيأ هنا. "
-+                    "يمكنك فتح قائمة النماذج أو إنهاء المرشد.",
-+                )
-+                return "هذه الخدمات غير مهيأة في هذا النشر."
++            if action == "google":
++                await self._tutorial_service_step(event, selected_chat, "google")
++                return "فتحت خطوة ربط خدمات Google المتاحة."
++            if action == "github":
++                await self._tutorial_service_step(event, selected_chat, "github")
++                return "فتحت خطوة ربط GitHub."
 +            if action in {"nous", "kilocode"}:
 +                await self._tutorial_open_models(event, selected_chat)
 +                return "اختر Nous Portal أو Kilo من قائمة /model."
-+            if action not in {"cloudflare", "google", "openrouter", "opencode"}:
-+                return "هذا الخيار غير معروف. ابدأ الدليل من جديد عبر /tutorial."
-+            if action == "cloudflare" and not os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
-+                await self._tutorial_send(
-+                    event, selected_chat,
-+                    "الخطوة الأولى لـ Cloudflare: أضف CLOUDFLARE_ACCOUNT_ID كمتغير Actions غير سري "
-+                    "في إعدادات المستودع، ثم أعد تشغيل سير العمل. بعد عودة البوت افتح /tutorial "
-+                    "واضغط Cloudflare مجددًا؛ لن أطلب المفتاح قبل توفر الحساب للتحقق منه.",
-+                )
-+                return "أضف CLOUDFLARE_ACCOUNT_ID وأعد تشغيل سير العمل أولًا."
++            if action not in {"cloudflare", "google_key", "openrouter", "opencode"}:
++                return "هذا الخيار غير معروف. ابدأ الدليل من جديد عبر /guide."
++            if action == "cloudflare":
++                import os
++
++                if not os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
++                    await self._tutorial_send(
++                        event, selected_chat,
++                        "أضف CLOUDFLARE_ACCOUNT_ID كمتغير Actions غير سري في إعدادات المستودع، ثم أعد تشغيل "
++                        "السير العمل. بعد عودة البوت افتح /guide واضغط Cloudflare مجددًا.",
++                    )
++                    return "يلزم إعداد CLOUDFLARE_ACCOUNT_ID أولًا."
++            provider = "google" if action == "google_key" else action
 +            from gateway.slash_commands_keys import API_KEYS
 +            from hermes_cli.config_env_routing import read_env_setting
 +
-+            env_name = API_KEYS[action][0]
-+            saved_key = os.environ.get(env_name) or read_env_setting(env_name)
-+            if saved_key:
-+                if action == "cloudflare" and not os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
-+                    await self._tutorial_send(
-+                        event, selected_chat,
-+                        "مفتاح Cloudflare محفوظ بالفعل. أضف متغير Actions غير سري باسم "
-+                        "CLOUDFLARE_ACCOUNT_ID ثم أعد فتح /model.",
-+                    )
-+                    return "يلزم إعداد CLOUDFLARE_ACCOUNT_ID."
++            import os
++
++            env_name = API_KEYS[provider][0]
++            if os.environ.get(env_name) or read_env_setting(env_name):
 +                await self._tutorial_open_models(event, selected_chat)
 +                return "المفتاح محفوظ؛ فتحت قائمة النماذج."
-+            command_event = _tutorial_command_event(event.source, "key", action)
++            command_event = _tutorial_command_event(event.source, "key", provider)
 +            response = await self._handle_key_command(command_event)
 +            if response:
 +                await self._tutorial_send(event, selected_chat, str(response))
-+            await self._tutorial_key_next_step(event, selected_chat, action)
-+            return "بدأت إعداد المفتاح بأمان؛ أرسل قيمته فقط في هذه المحادثة الخاصة."
++            await self._tutorial_key_next_step(event, selected_chat, provider)
++            return "بدأ إعداد المفتاح الآمن؛ أرسل قيمته فقط في هذه المحادثة الخاصة."
 +
 +        choices = [
 +            {"value": "nous", "label": "Nous Portal — نماذج Hermes"},
-+            {"value": "kilocode", "label": "Kilo — مجاني بلا مفتاح"},
++            {"value": "kilocode", "label": "Kilo — نماذج مجانية بلا مفتاح"},
 +            {"value": "cloudflare", "label": "Cloudflare Workers AI"},
-+            {"value": "google", "label": "Google AI Studio / Gemini"},
++            {"value": "google_key", "label": "Google AI Studio / Gemini API"},
 +            {"value": "openrouter", "label": "OpenRouter"},
 +            {"value": "opencode", "label": "OpenCode Zen"},
++            {"value": "google", "label": "خدمات Google Workspace / Gmail"},
++            {"value": "github", "label": "ربط GitHub"},
 +            {"value": "open_models", "label": "افتح قائمة /model"},
-+            {"value": "services", "label": "Google Workspace أو GitHub"},
 +        ]
 +        sent = await self._tutorial_send_picker(
 +            event,
-+            "الخطوة 2 من 3 — اختر المزود. سأشغّل لك أمر الإعداد المناسب عند الضغط. "
-+            "Cloudflare يحتاج أيضًا متغير CLOUDFLARE_ACCOUNT_ID في إعدادات Actions.",
++            "الخطوة 2 — اختر ما تريد إعداده. ربط Google Workspace/GitHub يتم عبر موصل Hermes الرسمي "
++            "وموافقة OAuth في المتصفح، وليس بكلمة مرور في المحادثة.",
 +            choices,
 +            selected,
 +        )
 +        if not sent:
 +            await self._tutorial_send(
 +                event, chat_id,
-+                "الخطوة 2 من 3 — اختر: Nous Portal أو Kilo عبر /model، أو أضف مفتاح المزود عبر "
-+                "/key cloudflare أو /key google أو /key openrouter أو /key opencode. "
-+                "Cloudflare يحتاج أيضًا متغير Actions باسم CLOUDFLARE_ACCOUNT_ID.",
++                "الخطوة 2 — /model للنماذج، /key google لمفتاح Gemini، أو /guide لبدء ربط Google Workspace "
++                "وGitHub. لا ترسل كلمات المرور أو رموز التحقق هنا.",
++            )
++
++    async def _tutorial_service_step(self, event: Any, chat_id: str, service: str) -> None:
++        pattern = _GOOGLE_SERVICE if service == "google" else _GITHUB_SERVICE
++        service_label = "Google Workspace" if service == "google" else "GitHub"
++        response = await self._tutorial_manage_connections({"action": "status", "kind": "hosted"})
++        if response.get("error"):
++            await self._tutorial_send(
++                event, chat_id,
++                f"تعذّر جلب موصلات {service_label} من Hermes: {response['error']}\n"
++                "أكمل تسجيل الدخول إلى Nous Portal عبر /login ثم أعد المحاولة.",
++            )
++            return
++        rows = _tutorial_service_rows(response, pattern)
++        if not rows:
++            await self._tutorial_send(
++                event, chat_id,
++                f"لا يعرض حساب Hermes الحالي أي موصل {service_label} متاح. "
++                "لا ترسل كلمة المرور أو رمزًا شخصيًا في المحادثة. يمكنك إعادة المحاولة بعد /login.",
++            )
++            await self._tutorial_next_account_step(event, chat_id, service)
++            return
++        connected = [row for row in rows if row["connected"]]
++        available = [row for row in rows if not row["connected"]]
++        if connected:
++            await self._tutorial_send(
++                event, chat_id,
++                "اتصال موجود بالفعل: " + ", ".join(row["label"] for row in connected) + ".",
++            )
++        if not available:
++            await self._tutorial_send(
++                event, chat_id,
++                (
++                    "كل موصلات Google المتاحة متصلة بالفعل. ننتقل الآن إلى GitHub."
++                    if service == "google"
++                    else "موصل GitHub متصل بالفعل. ننتقل الآن إلى إعداد النماذج."
++                ),
++            )
++            await self._tutorial_next_account_step(event, chat_id, service)
++            return
++
++        choices = [
++            {"value": row["slug"], "label": f"ربط {row['label']}"}
++            for row in available
++        ]
++        if len(available) > 1:
++            choices.insert(0, {
++                "value": "connect_all",
++                "label": f"ربط كل خدمات {service_label} المتاحة",
++            })
++        choices.append({
++            "value": "continue",
++            "label": "تخطَّ إلى GitHub" if service == "google" else "تابع إلى إعداد النماذج",
++        })
++        choices.append({"value": "back", "label": "رجوع إلى خطوات الإعداد"})
++
++        async def selected(selected_chat: str, action: str) -> str:
++            if action == "back":
++                await self._tutorial_models_step(event, selected_chat)
++                return "رجعت إلى خطوات الإعداد."
++            if action == "continue":
++                await self._tutorial_next_account_step(event, selected_chat, service)
++                return "انتقلت إلى الخطوة التالية."
++            names = [row["slug"] for row in available] if action == "connect_all" else [action]
++            if any(name not in {row["slug"] for row in available} for name in names):
++                return "هذا الموصل غير موجود في القائمة الحالية؛ افتح /guide وحاول مجددًا."
++            result = await self._tutorial_manage_connections({"action": "connect", "connectors": names})
++            if result.get("error"):
++                await self._tutorial_send(
++                    event, selected_chat,
++                    f"لم يبدأ ربط {service_label}: {result['error']}\n"
++                    "لا ترسل كلمة المرور أو رمز التحقق هنا. أكمل /login أو جرّب لاحقًا.",
++                )
++                return "لم يكتمل بدء الربط."
++            links = _tutorial_connect_links(result)
++            if not links:
++                statuses = result.get("targets")
++                detail = ""
++                if isinstance(statuses, list):
++                    detail = " ".join(
++                        str(row.get("detail") or "")
++                        for row in statuses if isinstance(row, dict) and row.get("detail")
++                    )
++                await self._tutorial_send(
++                    event, selected_chat,
++                    "لم يُرجع موصل Hermes رابط تفويض صالحًا. "
++                    + (detail or "تحقق من /login وحالة الموصل ثم أعد المحاولة."),
++                )
++                return "لم يتم إنشاء رابط تفويض."
++            lines = [
++                "افتح رابط التفويض التالي في المتصفح، وسجّل الدخول لدى Google/GitHub وراجع الصلاحيات "
++                "قبل الموافقة. لا ترسل كلمة المرور أو رمز التحقق في هذه المحادثة."
++            ]
++            lines.extend(f"{name}: {url}" for name, url in links)
++            await self._tutorial_send(event, selected_chat, "\n\n".join(lines))
++            await self._tutorial_connection_check_step(event, selected_chat, service, names)
++            return "أرسلت روابط التفويض الرسمية؛ اضغط تحقق بعد إكمال الموافقة في المتصفح."
++
++        sent = await self._tutorial_send_picker(
++            event,
++            f"اختر موصل {service_label} الذي تريد ربطه. Hermes يعرض فقط الموصلات المتاحة لحسابك.",
++            choices,
++            selected,
++        )
++        if not sent:
++            await self._tutorial_send(
++                event, chat_id,
++                "الموصلات المتاحة: " + ", ".join(row["label"] for row in available)
++                + ". أعد فتح /guide من محادثة خاصة للحصول على أزرار الربط.",
++            )
++
++    async def _tutorial_next_account_step(self, event: Any, chat_id: str, service: str) -> None:
++        if service == "google":
++            await self._tutorial_service_step(event, chat_id, "github")
++        else:
++            await self._tutorial_models_step(event, chat_id)
++
++    async def _tutorial_connection_check_step(
++        self, event: Any, chat_id: str, service: str, names: list[str],
++    ) -> None:
++        service_label = "Google Workspace" if service == "google" else "GitHub"
++
++        async def selected(selected_chat: str, action: str) -> str:
++            if action == "back":
++                await self._tutorial_models_step(event, selected_chat)
++                return "رجعت إلى خطوات الإعداد."
++            if action != "check":
++                return "اختر التحقق بعد الموافقة في المتصفح أو ارجع لخطوات الإعداد."
++            response = await self._tutorial_manage_connections({
++                "action": "status",
++                "connectors": names,
++                "kind": "hosted",
++            })
++            if response.get("error"):
++                await self._tutorial_send(
++                    event, selected_chat,
++                    f"تعذّر التحقق من اتصال {service_label}: {response['error']}",
++                )
++                await self._tutorial_connection_check_step(event, selected_chat, service, names)
++                return "تعذّر التحقق؛ يمكنك المحاولة مجددًا."
++            rows = _tutorial_service_rows(
++                response, _GOOGLE_SERVICE if service == "google" else _GITHUB_SERVICE,
++            )
++            connected = {row["slug"] for row in rows if row["connected"]}
++            complete = [name for name in names if name.lower() in connected]
++            missing = [name for name in names if name.lower() not in connected]
++            if complete:
++                await self._tutorial_send(
++                    event, selected_chat,
++                    "تم التحقق من اتصال: " + ", ".join(name.replace("_", " ") for name in complete) + ".",
++                )
++            if missing:
++                await self._tutorial_send(
++                    event, selected_chat,
++                    "لم يظهر اتصال مكتمل بعد لـ " + ", ".join(name.replace("_", " ") for name in missing)
++                    + ". أكمل الموافقة في المتصفح ثم أعد التحقق. لن أعتبرها متصلة حتى يؤكد Hermes ذلك.",
++                )
++                await self._tutorial_connection_check_step(event, selected_chat, service, missing)
++                return "الاتصال لم يكتمل بعد."
++            await self._tutorial_service_step(event, selected_chat, service)
++            return "تم التحقق من الاتصال."
++
++        sent = await self._tutorial_send_picker(
++            event,
++            f"بعد إكمال موافقة {service_label} في المتصفح، اضغط تحقق. لن نعلن نجاح الربط قبل تأكيد Hermes.",
++            [
++                {"value": "check", "label": "تحقق من الاتصال"},
++                {"value": "back", "label": "رجوع إلى خطوات الإعداد"},
++            ],
++            selected,
++        )
++        if not sent:
++            await self._tutorial_send(
++                event, chat_id,
++                "بعد الموافقة في المتصفح أعد فتح /guide للتحقق من حالة الاتصال.",
 +            )
 +
 +    async def _tutorial_finish_step(self, event: Any, chat_id: str, title: str) -> None:
 +        async def selected(selected_chat: str, action: str) -> str:
 +            if action == "open_models":
 +                await self._tutorial_open_models(event, selected_chat)
-+                return "فتحت قائمة النماذج؛ اختر النموذج الذي اجتاز الاختبار."
++                return "فتحت قائمة النماذج."
 +            if action == "finish":
-+                await self._tutorial_send(event, selected_chat, "اكتمل الدليل. يمكنك العودة إليه في أي وقت عبر /tutorial.")
++                await self._tutorial_send(
++                    event, selected_chat,
++                    "اكتمل الدليل. يمكنك العودة إليه في أي وقت عبر /guide أو /start.",
++                )
 +                return "انتهى الدليل."
 +            return "اختر فتح قائمة النماذج أو إنهاء الدليل."
 +
@@ -215,66 +427,110 @@ index 00000000..5f62b119
 +        if not sent:
 +            await self._tutorial_send(
 +                event, chat_id,
-+                "اكتب /model لفتح قائمة النماذج، أو /tutorial للعودة إلى المرشد.",
++                "اكتب /model لفتح قائمة النماذج، أو /guide للعودة إلى المرشد.",
 +            )
 +
 +    async def _tutorial_key_next_step(self, event: Any, chat_id: str, provider: str) -> None:
 +        title = (
-+            "الخطوة 3 من 3 — أرسل المفتاح في الرسالة التالية فقط. بعد تأكيد الحفظ، "
-+            "اضغط «افتح قائمة النماذج» لرؤية النماذج المجانية التي اجتازت الاختبار المباشر."
++            "أرسل مفتاح API في الرسالة التالية فقط. سيُحفظ عبر مسار /key ولن أعرض قيمته. "
++            "بعد تأكيد الحفظ، افتح قائمة النماذج لاختيار ما اجتاز الاختبار المباشر."
 +        )
 +        if provider == "cloudflare":
 +            title += " يلزم أيضًا متغير Actions غير سري باسم CLOUDFLARE_ACCOUNT_ID."
-+        await self._tutorial_finish_step(
-+            event, chat_id,
-+            title,
-+        )
++        await self._tutorial_finish_step(event, chat_id, title)
 +
-+    async def _handle_tutorial_command(self, event: Any) -> str | None:
-+        """Start the interactive onboarding; each tap invokes the same handler as a typed command."""
-+        source = getattr(event, "source", None)
-+        if source is None:
-+            return "ابدأ الدليل من محادثة خاصة مع البوت عبر /tutorial."
-+        platform = str(getattr(getattr(source, "platform", None), "value", getattr(source, "platform", ""))).lower()
-+        chat_type = getattr(source, "chat_type", None)
-+        if platform in {"ntfy", "raft", "a2a"} or chat_type not in {"dm", "private"}:
-+            return "لإعداد الحسابات بأمان، افتح محادثة خاصة مع البوت ثم أرسل /tutorial."
-+
-+        async def selected(chat_id: str, action: str) -> str:
-+            if action == "start":
-+                async def login_choice(selected_chat: str, login_action: str) -> str:
-+                    if login_action == "login":
-+                        result = await self._handle_login_command(event)
-+                        if result:
-+                            await self._tutorial_send(event, selected_chat, str(result))
-+                    await self._tutorial_models_step(event, selected_chat)
-+                    return "بدأ تسجيل الدخول." if login_action == "login" else "تخطيت تسجيل الدخول."
-+
-+                sent = await self._tutorial_send_picker(
-+                    event,
-+                    "الخطوة 1 من 3 — سجّل الدخول إلى Nous Portal لتفعيل حساب Hermes. "
-+                    "لن نطلب كلمة مرور Google أو GitHub.",
-+                    [
-+                        {"value": "login", "label": "ابدأ تسجيل الدخول /login"},
-+                        {"value": "skip", "label": "تخطَّ هذه الخطوة"},
-+                    ],
-+                    login_choice,
-+                )
-+                if not sent:
-+                    await self._tutorial_send(
-+                        event, chat_id,
-+                        "الخطوة 1 من 3 — سجّل الدخول عبر /login، أو تخطَّ إلى المزودين بكتابة /model.",
-+                    )
-+                return "فتحت الخطوة الأولى."
-+            if action == "skip_login":
-+                await self._tutorial_models_step(event, chat_id)
-+                return "انتقلت إلى إعداد المزود."
-+            return "اضغط «ابدأ» لبدء الدليل، أو أرسل /tutorial مجددًا."
++    async def _tutorial_login_step(self, event: Any, chat_id: str) -> None:
++        async def selected(selected_chat: str, action: str) -> str:
++            if action == "login":
++                login_event = _tutorial_command_event(event.source, "login")
++                result = await self._handle_login_command(login_event)
++                if result:
++                    await self._tutorial_send(event, selected_chat, str(result))
++                await self._tutorial_login_wait_step(event, selected_chat)
++                return "بدأ /login؛ أكمل تسجيل الدخول في المتصفح ثم اضغط تحقق."
++            if action == "skip":
++                await self._tutorial_service_step(event, selected_chat, "google")
++                return "تخطيت تسجيل الدخول."
++            return "اختر تسجيل الدخول أو التخطي."
 +
 +        sent = await self._tutorial_send_picker(
 +            event,
-+            "مرحبًا بك في مرشد إعداد Hermes. سنمشي خطوة بخطوة، ويمكنك تخطي أي خطوة. "
-+            "اضغط «ابدأ» لفتح خطوة تسجيل الدخول، ثم نختار المزود وننفذ الإعداد لك.",
++            "الخطوة 1 — سجّل الدخول إلى Nous Portal عبر /login. بعد إكماله في المتصفح اضغط «تحقق وتابع». "
++            "لن نطلب كلمة مرور Google أو GitHub.",
++            [
++                {"value": "login", "label": "ابدأ تسجيل الدخول /login"},
++                {"value": "skip", "label": "تخطَّ هذه الخطوة"},
++            ],
++            selected,
++        )
++        if not sent:
++            await self._tutorial_send(
++                event, chat_id,
++                "الخطوة 1 — سجّل الدخول عبر /login، ثم أرسل /guide للمتابعة، أو اكتب /model لتخطيها.",
++            )
++
++    async def _tutorial_login_wait_step(self, event: Any, chat_id: str) -> None:
++        async def selected(selected_chat: str, action: str) -> str:
++            if action == "skip":
++                await self._tutorial_models_step(event, selected_chat)
++                return "تخطيت تسجيل الدخول."
++            if action != "check":
++                return "اضغط تحقق بعد إكمال تسجيل الدخول، أو اختر التخطي."
++            from hermes_cli import anon_auth
++
++            state = await asyncio.to_thread(anon_auth.current_nous_state)
++            if anon_auth.holds_signed_in_account(state):
++                await self._tutorial_send(event, selected_chat, "تم التحقق من تسجيل الدخول إلى Nous Portal.")
++                await self._tutorial_service_step(event, selected_chat, "google")
++                return "تم التحقق من تسجيل الدخول."
++            await self._tutorial_send(
++                event, selected_chat,
++                "لم يُكتشف تسجيل دخول مكتمل بعد. أكمل خطوة المتصفح التي بدأها /login ثم اضغط تحقق مجددًا. "
++                "يمكنك إعادة إرسال /login إذا انتهت المحاولة.",
++            )
++            await self._tutorial_login_wait_step(event, selected_chat)
++            return "تسجيل الدخول ما زال غير مكتمل."
++
++        sent = await self._tutorial_send_picker(
++            event,
++            "أكمل تسجيل الدخول في المتصفح أولًا. بعد ظهور نجاح /login اضغط تحقق وتابع؛ "
++            "لن أنتقل قبل التحقق من حالة الحساب.",
++            [
++                {"value": "check", "label": "تحقق وتابع"},
++                {"value": "skip", "label": "تخطَّ تسجيل الدخول"},
++            ],
++            selected,
++        )
++        if not sent:
++            await self._tutorial_send(
++                event, chat_id,
++                "بعد اكتمال /login أرسل /guide للمتابعة. يمكنك تخطي تسجيل الدخول ومتابعة إعداد النماذج عبر /model.",
++            )
++
++    async def _handle_tutorial_command(self, event: Any) -> str | None:
++        """Start the interactive onboarding; each tap invokes Hermes' normal command or connector flow."""
++        source = getattr(event, "source", None)
++        if source is None:
++            return "ابدأ الدليل من محادثة خاصة مع البوت عبر /guide."
++        platform = str(getattr(getattr(source, "platform", None), "value", getattr(source, "platform", ""))).lower()
++        if platform in {"ntfy", "raft", "a2a"} or getattr(source, "chat_type", None) not in {"dm", "private"}:
++            return "لإعداد الحسابات بأمان، افتح محادثة خاصة مع البوت ثم أرسل /guide."
++
++        async def selected(chat_id: str, action: str) -> str:
++            if action == "start":
++                await self._tutorial_login_step(event, chat_id)
++                return "فتحت الخطوة الأولى."
++            if action == "skip_login":
++                await self._tutorial_service_step(event, chat_id, "google")
++                return "تخطيت تسجيل الدخول وانتقلت إلى خطوة Google."
++            return "اضغط ابدأ لفتح الخطوات، أو أرسل /guide مجددًا."
++
++        sent = await self._tutorial_send_picker(
++            event,
++            "مرحبًا بك في مرشد إعداد Hermes التفاعلي. سنمشي خطوة بخطوة، ويمكنك تخطي أي خطوة. "
++            "ابدأ بتسجيل الدخول، ثم اربط Google Workspace وبعده GitHub عبر موافقة OAuth الرسمية، "
++            "ثم اختر نماذجك. "
++            "لا ترسل كلمات المرور أو رموز التحقق في المحادثة. يمكنك فتح هذا المرشد لاحقًا عبر /guide أو /start.",
 +            [
 +                {"value": "start", "label": "ابدأ الإعداد السريع"},
 +                {"value": "skip_login", "label": "تخطَّ تسجيل الدخول"},
@@ -285,8 +541,43 @@ index 00000000..5f62b119
 +            return None
 +        return (
 +            "مرشد إعداد Hermes خطوة بخطوة:\n"
-+            "1. تسجيل دخول Nous Portal: /login\n"
-+            "2. اختيار Nous Portal أو Kilo المجاني: /model\n"
-+            "3. إعداد مفاتيح Google أو Cloudflare: /key google أو /key cloudflare\n"
-+            "أرسل /tutorial من Telegram للحصول على الأزرار. لا ترسل كلمات مرور Google أو GitHub."
++            "1. تسجيل الدخول: /login\n"
++            "2. اختيار النماذج: /model\n"
++            "3. مفاتيح مزودي النماذج: /key google أو /key cloudflare\n"
++            "4. العودة إلى هذا المرشد التفاعلي: /guide أو /start. "
++            "اربط Google Workspace وGitHub عبر موصلات Hermes الرسمية؛ لا ترسل كلمات المرور هنا."
 +        )
++
++    async def _handle_guide_command(self, event: Any) -> str | None:
++        return await self._handle_tutorial_command(event)
++
++    async def _handle_start_command(self, event: Any) -> str | None:
++        return await self._handle_tutorial_command(event)
+diff --git a/hermes_cli/commands.py b/hermes_cli/commands.py
+index 1091fd74..fab33e8b 100644
+--- a/hermes_cli/commands.py
++++ b/hermes_cli/commands.py
+@@ -318,2 +318,9 @@ COMMAND_REGISTRY: list[CommandDef] = [
+                busy_policy="dispatch", desktop="messaging"),
++    CommandDef("start", "Welcome and optional button-guided Hermes setup", "Info",
++               gateway_only=True, busy_policy="dispatch", desktop="messaging"),
++    CommandDef("guide", "Optional button-guided setup for accounts and model providers", "Info",
++               gateway_only=True, busy_policy="dispatch", desktop="messaging"),
++    CommandDef("tutorial", "Optional button-guided setup for accounts and model providers", "Info",
++               gateway_only=True, args_hint="[start]", busy_policy="dispatch",
++               desktop="messaging"),
+     CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
+diff --git a/hermes_cli/commands_platforms.py b/hermes_cli/commands_platforms.py
+index cb086405..b45dbcd9 100644
+--- a/hermes_cli/commands_platforms.py
++++ b/hermes_cli/commands_platforms.py
+@@ -112,3 +112,3 @@ _TELEGRAM_PRIORITY_TIERS: dict[str, tuple[str, ...]] = {
+ # Built-ins that must survive Telegram's small visible menu cap (everything else stays
+-# dispatchable when typed). Key/vault are gateway commands but need fixed slots too.
++# dispatchable when typed). Key, vault, and guide commands need fixed slots too.
+ # Order = rank: everyday, maintenance, mid-turn control, operational.
+@@ -116,3 +116,3 @@ _TELEGRAM_MENU_PRIORITY = (
+     "help", "new", "stop", "status", "resume", "model",
+-    "login",
++    "login", "start", "guide", "tutorial",
+     "key", "vault",

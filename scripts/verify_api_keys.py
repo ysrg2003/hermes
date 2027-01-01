@@ -103,6 +103,8 @@ def main() -> int:
     assert "key" in registry_names, "key missing from COMMAND_REGISTRY"
     assert "login" in registry_names, "login missing from COMMAND_REGISTRY"
     assert "tutorial" in registry_names, "tutorial missing from COMMAND_REGISTRY"
+    assert "guide" in registry_names, "guide missing from COMMAND_REGISTRY"
+    assert "start" in registry_names, "start missing from COMMAND_REGISTRY"
     assert normalize_provider("Google AI Studio") == "google"
     assert normalize_provider("gemini") == "google"
     assert normalize_provider("cloudflare") == "cloudflare"
@@ -142,10 +144,16 @@ def main() -> int:
     assert "vault" in menu_names, "vault missing from Telegram command menu"
     assert "login" in menu_names, "login missing from Telegram command menu"
     assert "tutorial" in menu_names, "tutorial missing from Telegram command menu"
+    assert "guide" in menu_names, "guide missing from Telegram command menu"
+    assert "start" in menu_names, "start missing from Telegram command menu"
     assert "vault" in GatewayBusySessionMixin._PLAIN_COMMANDS, "vault missing from busy plain commands"
     assert "vault" in GatewayBusySessionMixin._IDLE_COMMANDS, "vault missing from idle commands"
     assert "tutorial" in GatewayBusySessionMixin._PLAIN_COMMANDS, "tutorial missing from busy commands"
     assert "tutorial" in GatewayBusySessionMixin._IDLE_COMMANDS, "tutorial missing from idle commands"
+    assert "guide" in GatewayBusySessionMixin._PLAIN_COMMANDS, "guide missing from busy commands"
+    assert "guide" in GatewayBusySessionMixin._IDLE_COMMANDS, "guide missing from idle commands"
+    assert "start" in GatewayBusySessionMixin._PLAIN_COMMANDS, "start missing from busy commands"
+    assert "start" in GatewayBusySessionMixin._IDLE_COMMANDS, "start missing from idle commands"
 
     old_home = os.environ.get("HERMES_HOME")
     temp = tempfile.TemporaryDirectory(prefix="hermes-key-test-")
@@ -156,13 +164,36 @@ def main() -> int:
         tutorial = GatewayTutorialCommandsMixin._handle_tutorial_command.__get__(runner, GatewayTutorialCommandsMixin)
         tutorial_text = _run(tutorial(_Event("/tutorial")))
         assert "/login" in tutorial_text and "/key google" in tutorial_text, tutorial_text
-        assert "لا ترسل كلمات مرور Google أو GitHub" in tutorial_text, tutorial_text
+        assert "لا ترسل كلمات المرور هنا" in tutorial_text, tutorial_text
         login_tutorial = GatewayLoginCommandsMixin._handle_login_command.__get__(runner, GatewayLoginCommandsMixin)
         login_tutorial_text = _run(login_tutorial(_Event("/login tutorial")))
         assert login_tutorial_text == tutorial_text, login_tutorial_text
+        for command in ("guide", "start"):
+            handler = getattr(GatewayTutorialCommandsMixin, f"_handle_{command}_command")
+            assert _run(handler.__get__(runner, GatewayTutorialCommandsMixin)(_Event(f"/{command}"))) == tutorial_text
 
-        # The guide is an actual guided flow: a button advances to login, and
-        # the provider button invokes the same secure /key handler as a typed command.
+        available = mock.Mock(return_value=True)
+        connector_config = types.ModuleType("tools.connectors.gateway.config")
+        connector_config.connectors_available = available
+        connector_gateway = types.ModuleType("tools.connectors.gateway")
+        connector_gateway.config = connector_config
+        connector_tool = types.ModuleType("tools.connectors.tool")
+        connector_tool.manage_connections = mock.Mock(
+            return_value='{"connectors":[{"connector":"gmail","connected":false}]}',
+        )
+        with mock.patch.dict(sys.modules, {
+            "tools.connectors.gateway": connector_gateway,
+            "tools.connectors.gateway.config": connector_config,
+            "tools.connectors.tool": connector_tool,
+        }):
+            native_result = _run(GatewayTutorialCommandsMixin._tutorial_manage_connections(
+                runner, {"action": "status", "kind": "hosted"}
+            ))
+        assert native_result["connectors"][0]["connector"] == "gmail"
+        assert connector_tool.manage_connections.call_args.args[0] == {"action": "status", "kind": "hosted"}
+        assert connector_tool.manage_connections.call_args.kwargs["connectors_available"] is available
+
+        # The guide advances only after login is verified and uses Hermes' hosted OAuth connectors.
         runner.adapter = _TutorialAdapter()
 
         async def fake_login(event):
@@ -175,11 +206,85 @@ def main() -> int:
             assert {choice["value"] for choice in welcome["choices"]} == {"start", "skip_login"}
             _run(welcome["on_choice_selected"](_Source.chat_id, "start"))
             login_step = runner.adapter.pickers[-1]
-            assert "الخطوة 1 من 3" in login_step["title"]
+            assert "الخطوة 1" in login_step["title"]
             _run(login_step["on_choice_selected"](_Source.chat_id, "login"))
             assert any("LOGIN FLOW STARTED" in text for _, text in runner.adapter.messages)
+            login_wait = runner.adapter.pickers[-1]
+            assert {choice["value"] for choice in login_wait["choices"]} == {"check", "skip"}
+            assert "تحقق" in login_wait["title"]
+
+            # A login check that fails keeps the user in the login step; success advances.
+            with mock.patch("hermes_cli.anon_auth.current_nous_state", return_value=object()), \
+                    mock.patch("hermes_cli.anon_auth.holds_signed_in_account", return_value=False):
+                _run(login_wait["on_choice_selected"](_Source.chat_id, "check"))
+            assert runner.adapter.pickers[-1]["title"].startswith("أكمل تسجيل الدخول")
+
+            google_calls = []
+            google_connected = False
+
+            async def fake_connections(args):
+                nonlocal google_connected
+                google_calls.append(args)
+                if args["action"] == "status" and args.get("connectors"):
+                    google_connected = True
+                    return {"connectors": [{"connector": "gmail", "name": "Gmail", "connected": True}]}
+                if args["action"] == "status":
+                    return {"connectors": [
+                        {"connector": "gmail", "name": "Gmail", "connected": google_connected},
+                        {"connector": "google_drive", "name": "Google Drive", "connected": True},
+                    ]}
+                return {"targets": [{
+                    "name": "gmail",
+                    "state": "initiated",
+                    "connect_url": "https://accounts.google.com/o/oauth2/auth?state=verified",
+                }]}
+
+            runner._tutorial_manage_connections = fake_connections
+            with mock.patch("hermes_cli.anon_auth.current_nous_state", return_value=object()), \
+                    mock.patch("hermes_cli.anon_auth.holds_signed_in_account", return_value=True):
+                _run(runner.adapter.pickers[-1]["on_choice_selected"](_Source.chat_id, "check"))
+            google_picker = runner.adapter.pickers[-1]
+            assert "Google" in google_picker["title"]
+            assert {choice["value"] for choice in google_picker["choices"]} == {"gmail", "continue", "back"}
+            _run(google_picker["on_choice_selected"](_Source.chat_id, "gmail"))
+            assert any("accounts.google.com" in text for _, text in runner.adapter.messages)
+            assert any("لا ترسل كلمة المرور" in text for _, text in runner.adapter.messages)
+            check_picker = runner.adapter.pickers[-1]
+            assert {choice["value"] for choice in check_picker["choices"]} == {"check", "back"}
+            _run(check_picker["on_choice_selected"](_Source.chat_id, "check"))
+            assert google_calls[-1]["action"] == "status"
+            assert any("تم التحقق من اتصال" in text for _, text in runner.adapter.messages)
             provider_step = runner.adapter.pickers[-1]
             assert "cloudflare" in {choice["value"] for choice in provider_step["choices"]}
+            assert "google" in {choice["value"] for choice in provider_step["choices"]}
+            assert "github" in {choice["value"] for choice in provider_step["choices"]}
+
+            # The status callback also discovers GitHub rather than claiming it is unavailable.
+            github_connected = False
+
+            async def fake_github_connections(args):
+                nonlocal github_connected
+                if args["action"] == "status" and args.get("connectors"):
+                    github_connected = True
+                    return {"connectors": [{"connector": "github", "name": "GitHub", "connected": True}]}
+                if args["action"] == "status":
+                    return {"connectors": [{"connector": "github", "name": "GitHub", "connected": github_connected}]}
+                return {"targets": [{
+                    "name": "github",
+                    "state": "initiated",
+                    "connect_url": "https://github.com/login/oauth/authorize?state=verified",
+                }]}
+
+            runner._tutorial_manage_connections = fake_github_connections
+            _run(provider_step["on_choice_selected"](_Source.chat_id, "github"))
+            github_picker = runner.adapter.pickers[-1]
+            assert {choice["value"] for choice in github_picker["choices"]} == {"github", "continue", "back"}
+            _run(github_picker["on_choice_selected"](_Source.chat_id, "github"))
+            assert any("github.com/login/oauth/authorize" in text for _, text in runner.adapter.messages)
+            _run(runner.adapter.pickers[-1]["on_choice_selected"](_Source.chat_id, "check"))
+            provider_step = runner.adapter.pickers[-1]
+            assert any("تم التحقق من اتصال" in text for _, text in runner.adapter.messages)
+
             saved_cf_key = os.environ.pop("CLOUDFLARE_API_TOKEN", None)
             saved_cf_account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
             os.environ["CLOUDFLARE_ACCOUNT_ID"] = "test-account"
