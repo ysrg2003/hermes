@@ -34,7 +34,7 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
                      output = (output + _ANSI_ESCAPE.sub("", chunk))[-8192:]
 +                    if not prompt_handled and ("How would you like to proceed?" in output or "Use arrows to move" in output):
 +                        try:
-+                            os.write(master_fd, (chr(27) + "[B") + chr(13))
++                            os.write(master_fd, (chr(27) + "[B" + chr(13)).encode())
 +                        except OSError:
 +                            pass
 +                        prompt_handled = True
