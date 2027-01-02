@@ -581,3 +581,56 @@ index cb086405..b45dbcd9 100644
 -    "login",
 +    "login", "start", "guide", "tutorial",
      "key", "vault",
+diff --git a/plugins/platforms/telegram/adapter.py b/plugins/platforms/telegram/adapter.py
+index 5ef80e72..983892b5 100644
+--- a/plugins/platforms/telegram/adapter.py
++++ b/plugins/platforms/telegram/adapter.py
+@@ -4005,3 +4005,4 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
+         await answer_callback(query)
+-        self._choice_picker_state.pop(chat_id, None)
++        if self._choice_picker_state.get(chat_id) is state:
++            self._choice_picker_state.pop(chat_id, None)
+ 
+diff --git a/tests/gateway/test_telegram_picker_message_binding.py b/tests/gateway/test_telegram_picker_message_binding.py
+index ea503d28..b1cfae9b 100644
+--- a/tests/gateway/test_telegram_picker_message_binding.py
++++ b/tests/gateway/test_telegram_picker_message_binding.py
+@@ -73 +73,38 @@ async def test_old_picker_after_restart_cannot_answer_the_new_card(picker, monke
+         selected.assert_awaited_once_with("12345", "high")
++
++
++@pytest.mark.asyncio
++async def test_choice_picker_callback_can_send_replacement_picker(monkeypatch):
++    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "*")
++    adapter = _adapter(41)
++    adapter._bot.send_message.side_effect = [
++        SimpleNamespace(message_id=41),
++        SimpleNamespace(message_id=42),
++    ]
++    next_selected = AsyncMock(return_value="Done")
++
++    async def selected(chat_id: str, value: str) -> str:
++        assert value == "login"
++        result = await adapter.send_choice_picker(
++            chat_id=chat_id,
++            title="Login complete?",
++            choices=[{"value": "check", "label": "Check"}],
++            session_key="agent:main:telegram:dm:12345",
++            on_choice_selected=next_selected,
++        )
++        assert result.success
++        return "Opened the login step."
++
++    result = await adapter.send_choice_picker(
++        chat_id="12345",
++        title="Setup",
++        choices=[{"value": "login", "label": "Login"}],
++        session_key="agent:main:telegram:dm:12345",
++        on_choice_selected=AsyncMock(side_effect=selected),
++    )
++    assert result.success
++    await adapter._handle_callback_query(_tap(41, "cp:0"), MagicMock())
++
++    state = adapter._choice_picker_state["12345"]
++    assert state["msg_id"] == 42
++    assert state["choices"][0]["value"] == "check"
