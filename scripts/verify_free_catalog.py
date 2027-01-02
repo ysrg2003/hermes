@@ -84,47 +84,88 @@ def main() -> int:
         None,
     )
     if kilo_entry:
-        assert kilo_entry.get("base_url") == "https://ai-gateway.kilo.ai/api/v1", kilo_entry
+        assert kilo_entry.get("base_url") in (
+            "https://ai-gateway.kilo.ai/api/v1",
+            "http://127.0.0.1:8787/v1",
+        ), kilo_entry
         assert kilo_entry.get("extra_headers") in (None, {}), (
             "Kilo must not inject an Authorization header; an empty value is still sent and Kilo returns 401"
         )
-        import httpx
-        from openai import OpenAI
-        from agent.agent_init import _apply_openai_header_policy
-        from types import SimpleNamespace
-
-        seen = {}
-
-        def inspect_request(request):
-            seen["authorization"] = request.headers.get("authorization")
-            return httpx.Response(200, json={
-                "choices": [{
-                    "message": {"role": "assistant", "content": "OK"},
-                    "finish_reason": "stop",
-                }],
-            })
-
-        main_runtime = SimpleNamespace(
-            provider="custom:free-kilocode",
-            requested_provider="custom:free-kilocode",
-            model="nvidia/nemotron-3.5-super-vl:free",
-            base_url=kilo_entry["base_url"],
-            _apply_user_default_headers=lambda: None,
+        assert not kilo_entry.get("api_key") and not kilo_entry.get("key_env"), (
+            "Kilo must stay keyless; a stored key would defeat the anonymous relay"
         )
-        client_kwargs = {"api_key": "no-key-required", "base_url": kilo_entry["base_url"]}
-        _apply_openai_header_policy(main_runtime, client_kwargs)
-        with httpx.Client(transport=httpx.MockTransport(inspect_request)) as http_client:
-            client_kwargs["http_client"] = http_client
-            with OpenAI(**client_kwargs) as client:
-                client.chat.completions.create(
-                    model=main_runtime.model,
-                    messages=[{"role": "user", "content": "Reply OK"}],
-                    max_tokens=1,
+        if kilo_entry["base_url"] == "http://127.0.0.1:8787/v1":
+            from contextlib import contextmanager
+            from unittest import mock
+
+            import kilo_proxy
+
+            seen = {}
+
+            class _Response:
+                status = 200
+                headers = {"content-type": "application/json"}
+
+                def read(self):
+                    return b"{}"
+
+            @contextmanager
+            def fake_urlopen(request, timeout=None):
+                seen["authorization"] = (
+                    request.headers.get("Authorization") or request.headers.get("authorization")
                 )
-        assert seen.get("authorization") is None, (
-            "Hermes main-agent Kilo request sent an Authorization header to Kilo; the anonymous route must omit it"
-        )
-        print("Hermes main-agent Kilo request omits Authorization")
+                yield _Response()
+
+            with mock.patch.object(kilo_proxy, "urlopen", fake_urlopen):
+                status, _, _ = kilo_proxy.forward_request(
+                    "POST",
+                    "/v1/chat/completions",
+                    {"authorization": "Bearer no-key-required", "content-type": "application/json"},
+                    b"{}",
+                )
+            assert status == 200, status
+            assert seen.get("authorization") is None, (
+                "Kilo relay forwarded an Authorization header to Kilo"
+            )
+            print("Kilo relay strips Authorization before forwarding")
+        else:
+            import httpx
+            from openai import OpenAI
+            from agent.agent_init import _apply_openai_header_policy
+            from types import SimpleNamespace
+
+            seen = {}
+
+            def inspect_request(request):
+                seen["authorization"] = request.headers.get("authorization")
+                return httpx.Response(200, json={
+                    "choices": [{
+                        "message": {"role": "assistant", "content": "OK"},
+                        "finish_reason": "stop",
+                    }],
+                })
+
+            main_runtime = SimpleNamespace(
+                provider="custom:free-kilocode",
+                requested_provider="custom:free-kilocode",
+                model="nvidia/nemotron-3.5-super-vl:free",
+                base_url=kilo_entry["base_url"],
+                _apply_user_default_headers=lambda: None,
+            )
+            client_kwargs = {"api_key": "no-key-required", "base_url": kilo_entry["base_url"]}
+            _apply_openai_header_policy(main_runtime, client_kwargs)
+            with httpx.Client(transport=httpx.MockTransport(inspect_request)) as http_client:
+                client_kwargs["http_client"] = http_client
+                with OpenAI(**client_kwargs) as client:
+                    client.chat.completions.create(
+                        model=main_runtime.model,
+                        messages=[{"role": "user", "content": "Reply OK"}],
+                        max_tokens=1,
+                    )
+            assert seen.get("authorization") is None, (
+                "Hermes main-agent Kilo request sent an Authorization header to Kilo; the anonymous route must omit it"
+            )
+            print("Hermes main-agent Kilo request omits Authorization")
     excluded = (cfg.get("model_catalog") or {}).get("excluded_providers") or []
     catalog_path = Path(os.environ["HERMES_HOME"]) / "free-models.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))

@@ -15,7 +15,9 @@ from typing import Any
 ENDPOINTS = {
     "kilocode": {
         "name": "free-kilocode",
-        "base_url": "https://ai-gateway.kilo.ai/api/v1",
+        # The workflow points this at the local relay, which strips Authorization
+        # because Kilo rejects any bearer (including an empty one) with HTTP 401.
+        "base_url": os.environ.get("KILO_BASE_URL", "https://ai-gateway.kilo.ai/api/v1"),
         "api_key_env": None,
     },
     "openrouter": {

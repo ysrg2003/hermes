@@ -265,9 +265,25 @@ jobs:
           hermes config set browser.user_data_dir "$HERMES_HOME/browser-profile"
           hermes config get browser.user_data_dir
 
+      - name: Start Kilo anonymous relay
+        run: |
+          set -euo pipefail
+          nohup bash -c 'while true; do python3 scripts/kilo_proxy.py >> "$RUNNER_TEMP/kilo-proxy.log" 2>&1; sleep 1; done' >/dev/null 2>&1 &
+          for i in $(seq 1 50); do
+            if curl -fsS "http://127.0.0.1:8787/healthz" >/dev/null 2>&1; then
+              echo "kilo relay ready"
+              exit 0
+            fi
+            sleep 0.2
+          done
+          echo "kilo relay failed to start"
+          cat "$RUNNER_TEMP/kilo-proxy.log" 2>/dev/null || true
+          exit 1
+
       - name: Configure free catalog
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          KILO_BASE_URL: http://127.0.0.1:8787/v1
         run: |
           set -euo pipefail
           python3 -m pip install --quiet ruamel.yaml
