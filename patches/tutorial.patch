@@ -601,6 +601,7 @@ index 00000000..d79b9f44
 +                                "وافق على GitHub CLI هناك فقط؛ لا ترسل الرمز أو كلمة المرور في هذه المحادثة."
 +                            )
 +                            code_sent = True
++                            os.write(master_fd, b"\n")
 +                if process.poll() is not None:
 +                    break
 +            if process.poll() is None:

@@ -288,11 +288,14 @@ def main() -> int:
 
         # The worker relays only the official device URL/code, then checks the resulting account.
         fake_gh = Path(temp.name, "fake-gh")
+        github_auth_marker = Path(temp.name, "github-auth-continued")
         fake_gh.write_text(
             "#!/usr/bin/env python3\n"
-            "import sys, time\n"
+            "import os, sys, time\n"
             "if sys.argv[1:3] == ['auth', 'login']:\n"
             " print('Your one-time code is: ABCD-EFGH', flush=True)\n"
+            " sys.stdin.readline()\n"
+            " open(os.environ['GITHUB_AUTH_MARKER'], 'w').close()\n"
             " time.sleep(0.2)\n"
             "elif sys.argv[1:3] == ['api', 'user']:\n"
             " print('test-account')\n",
@@ -308,10 +311,12 @@ def main() -> int:
             await asyncio.to_thread(
                 GatewayTutorialCommandsMixin._tutorial_github_cli_worker,
                 runner, _Event("/guide"), _Source.chat_id, str(fake_gh),
-                gh_env, asyncio.get_running_loop(), auth_lock, auth_active,
+                {**gh_env, "GITHUB_AUTH_MARKER": str(github_auth_marker)},
+                asyncio.get_running_loop(), auth_lock, auth_active,
             )
             assert any("github.com/login/device" in text and "ABCD-EFGH" in text
                        for _, text in runner.adapter.messages)
+            assert github_auth_marker.exists(), "GitHub CLI stayed blocked at its terminal prompt"
             assert any("test-account" in text for _, text in runner.adapter.messages)
             runner._tutorial_next_account_step.assert_awaited_once()
             assert not auth_active
