@@ -216,6 +216,7 @@ index 00000000..ed963a9c
 +            continue
 +        cloned = dict(row)
 +        cloned["models"] = models
++        cloned["usable_models"] = models
 +        cloned["total_models"] = len(models)
 +        out.append(cloned)
 +    return out

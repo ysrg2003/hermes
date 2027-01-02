@@ -37,7 +37,7 @@ from hermes_cli.commands import COMMAND_REGISTRY
 from hermes_cli.commands_platforms import telegram_menu_commands
 from tools.connectors.tool import MANAGE_CONNECTIONS_SCHEMA
 from tools.connectors.targets import normalize_targets, validate_action
-from hermes_cli.free_models import format_provider_groups, merge_catalog_picker_providers, provider_groups
+from hermes_cli.free_models import filter_provider_rows, format_provider_groups, merge_catalog_picker_providers, provider_groups
 from tools.registry import registry as tool_registry
 from tools.toolsets import _get_platform_tools, resolve_toolset
 import tools.secrets_tools as secrets_tools
@@ -591,6 +591,7 @@ def main() -> int:
         ]}), encoding="utf-8")
         fake_providers = [
             {"slug": "free-kilocode", "name": "free-kilocode", "models": ["kilo-auto/free", "upstage/solar-mini-4-5-free"], "total_models": 2, "is_current": True},
+            {"slug": "kilocode", "name": "Kilo Code", "models": ["kilo-auto/free", "upstage/solar-mini-4-5-free"], "total_models": 2},
             {"slug": "free-openrouter", "name": "free-openrouter", "models": ["openrouter/free"], "total_models": 1},
             {"slug": "free-google", "name": "free-google", "models": ["gemini-4-hydrogen"], "total_models": 1},
             {"slug": "nous", "name": "Nous", "models": ["upstage/solar-mini-4-5:free"], "total_models": 1},
@@ -601,6 +602,15 @@ def main() -> int:
         assert {"free-kilocode", "nous", "free-cloudflare"}.issubset(by_slug), by_slug
         assert by_slug["free-kilocode"]["models"] == ["kilo-auto/free"]
         assert set(by_slug["free-kilocode"]["usable_models"]) == {"kilo-auto/free"}
+        assert by_slug["kilocode"]["models"] == ["kilo-auto/free"]
+        assert set(by_slug["kilocode"]["usable_models"]) == {"kilo-auto/free"}
+        regular_kilo_rows = filter_provider_rows([{
+            "slug": "kilocode", "models": ["kilo-auto/free", "upstage/solar-mini-4-5-free"],
+        }])
+        assert regular_kilo_rows == [{
+            "slug": "kilocode", "models": ["kilo-auto/free"],
+            "usable_models": ["kilo-auto/free"], "total_models": 1,
+        }], regular_kilo_rows
         assert by_slug["nous"]["models"] == ["upstage/solar-mini-4-5:free"]
         assert by_slug["free-cloudflare"]["setup_action"]
 
@@ -625,7 +635,7 @@ def main() -> int:
         assert "Kilo" in group_text and "OpenRouter" in group_text, group_text
         merged = merge_catalog_picker_providers(fake_providers)
         by_slug = {p["slug"]: p for p in merged}
-        assert set(by_slug) == {"free-kilocode", "free-openrouter", "nous", "free-cloudflare"}, by_slug
+        assert set(by_slug) == {"free-kilocode", "kilocode", "free-openrouter", "nous", "free-cloudflare"}, by_slug
         assert by_slug["free-openrouter"]["models"] == ["openrouter/free"]
         if previous_openrouter_key is None:
             os.environ.pop("OPENROUTER_API_KEY", None)
