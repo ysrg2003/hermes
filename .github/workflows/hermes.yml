@@ -56,44 +56,6 @@ jobs:
   verify-telegram:
     runs-on: ubuntu-latest
     steps:
-      - name: Configure Google AI Mode trial provider
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GAIM_REPO_TOKEN }}
-          GAIM_API_KEY: ${{ secrets.GAIM_API_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "${GH_TOKEN:-}" ] || [ -z "${GAIM_API_KEY:-}" ]; then
-            echo "GAIM secrets not set; skipping the trial provider."
-            exit 0
-          fi
-          MINUTES=120
-          RUN_URL=$(gh workflow run try-model -R ysrg2003/google-ai-model -f minutes=$MINUTES -f login=true 2>&1)
-          RUN_ID=$(printf '%s' "$RUN_URL" | grep -oE '/runs/[0-9]+' | grep -oE '[0-9]+' | head -1)
-          if [ -z "$RUN_ID" ]; then echo "::warning::Could not start the trial: $RUN_URL"; exit 0; fi
-          echo "Started try-model run $RUN_ID"
-          URL=""
-          for _ in $(seq 1 90); do
-            AID=$(gh api "repos/ysrg2003/google-ai-model/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[]? | select(.name=="gaim-endpoint") | .id' 2>/dev/null | head -1 || true)
-            if [ -n "$AID" ]; then
-              rm -rf "$RUNNER_TEMP/gaim-art"
-              if gh run download "$RUN_ID" -n gaim-endpoint -D "$RUNNER_TEMP/gaim-art" 2>/dev/null; then
-                URL=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["base_url"])' "$RUNNER_TEMP/gaim-art/gaim-endpoint.json" 2>/dev/null || true)
-                [ -n "$URL" ] && break
-              fi
-            fi
-            sleep 10
-          done
-          if [ -z "$URL" ]; then
-            echo "::warning::Could not read the trial Base URL; continuing with the free catalog."
-            exit 0
-          fi
-          echo "GAIM_BASE_URL=$URL" >> "$GITHUB_ENV"
-          printf 'GAIM_API_KEY=%s' "$GAIM_API_KEY" >> "$GITHUB_ENV"
-          echo >> "$GITHUB_ENV"
-          python3 scripts/configure_gaim_provider.py --config "$HERMES_HOME/config.yaml" --base-url "$URL" --model google-ai-mode
-          echo "Configured the gaim custom provider: $URL"
-
       - name: Sanitize Telegram token
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -360,6 +322,44 @@ jobs:
           hermes config set model.provider "$PROVIDER"
           hermes config set model.default "$MODEL"
           echo "using $PROVIDER/$MODEL"
+
+      - name: Configure Google AI Mode trial provider
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GAIM_REPO_TOKEN }}
+          GAIM_API_KEY: ${{ secrets.GAIM_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ] || [ -z "${GAIM_API_KEY:-}" ]; then
+            echo "GAIM secrets not set; skipping the trial provider."
+            exit 0
+          fi
+          MINUTES=120
+          RUN_URL=$(gh workflow run try-model -R ysrg2003/google-ai-model -f minutes=$MINUTES -f login=true 2>&1)
+          RUN_ID=$(printf '%s' "$RUN_URL" | grep -oE '/runs/[0-9]+' | grep -oE '[0-9]+' | head -1)
+          if [ -z "$RUN_ID" ]; then echo "::warning::Could not start the trial: $RUN_URL"; exit 0; fi
+          echo "Started try-model run $RUN_ID"
+          URL=""
+          for _ in $(seq 1 90); do
+            AID=$(gh api "repos/ysrg2003/google-ai-model/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[]? | select(.name=="gaim-endpoint") | .id' 2>/dev/null | head -1 || true)
+            if [ -n "$AID" ]; then
+              rm -rf "$RUNNER_TEMP/gaim-art"
+              if gh run download "$RUN_ID" -n gaim-endpoint -D "$RUNNER_TEMP/gaim-art" 2>/dev/null; then
+                URL=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["base_url"])' "$RUNNER_TEMP/gaim-art/gaim-endpoint.json" 2>/dev/null || true)
+                [ -n "$URL" ] && break
+              fi
+            fi
+            sleep 10
+          done
+          if [ -z "$URL" ]; then
+            echo "::warning::Could not read the trial Base URL; continuing with the free catalog."
+            exit 0
+          fi
+          echo "GAIM_BASE_URL=$URL" >> "$GITHUB_ENV"
+          printf 'GAIM_API_KEY=%s' "$GAIM_API_KEY" >> "$GITHUB_ENV"
+          echo >> "$GITHUB_ENV"
+          python3 scripts/configure_gaim_provider.py --config "$HERMES_HOME/config.yaml" --base-url "$URL" --model google-ai-mode
+          echo "Configured the gaim custom provider: $URL"
 
       - name: Sanitize Telegram token
         env:
