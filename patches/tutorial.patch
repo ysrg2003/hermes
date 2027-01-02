@@ -1,16 +1,16 @@
 diff --git a/gateway/run_busy.py b/gateway/run_busy.py
-index 630006c6..bb72ffdd 100644
+index 630006c6..6fb9592c 100644
 --- a/gateway/run_busy.py
 +++ b/gateway/run_busy.py
 @@ -1303,3 +1303,3 @@ class GatewayBusySessionMixin:
          "kanban", "busy", "yolo", "verbose", "footer", "mute", "help",
 -        "profile", "login", "key", "vault", "tutorial", "update", "version", "autoprune",
-+        "profile", "login", "key", "vault", "start", "guide", "tutorial", "update", "version", "autoprune",
++        "profile", "login", "key", "vault", "start", "guide", "tutorial", "github", "update", "version", "autoprune",
      )
 @@ -1311,3 +1311,3 @@ class GatewayBusySessionMixin:
          "bundles", "debug", "title", "resume", "branch", "rollback", "diff", "goal",
 -        "loop", "refine", "review", "voice", "curator", "vault", "tutorial",
-+        "loop", "refine", "review", "voice", "curator", "vault", "start", "guide", "tutorial",
++        "loop", "refine", "review", "voice", "curator", "vault", "start", "guide", "tutorial", "github",
      )
 diff --git a/gateway/slash_commands.py b/gateway/slash_commands.py
 index 90bc5235..e8a2ae2e 100644
@@ -35,17 +35,24 @@ index 4d48b433..7e344070 100644
          src = event.source
 diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutorial.py
 new file mode 100644
-index 00000000..514aca74
+index 00000000..d79b9f44
 --- /dev/null
 +++ b/gateway/slash_commands_tutorial.py
-@@ -0,0 +1,514 @@
+@@ -0,0 +1,802 @@
 +"""Interactive, safe onboarding for Hermes and its hosted account connectors."""
 +from __future__ import annotations
 +
 +import asyncio
 +import json
 +import logging
++import os
 +import re
++import shutil
++import subprocess
++import threading
++import time
++import pty
++import select
 +from typing import Any
 +from urllib.parse import urlparse
 +
@@ -53,6 +60,21 @@ index 00000000..514aca74
 +
 +_GOOGLE_SERVICE = re.compile(r"google|gmail|gdrive", re.IGNORECASE)
 +_GITHUB_SERVICE = re.compile(r"github", re.IGNORECASE)
++_DEVICE_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4}\b")
++_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
++
++# Add a Hermes-native alternative here when a service has no hosted connector.
++# Each handler must reuse the provider's official authorization flow.
++_SERVICE_FALLBACKS = {
++    "github": ({
++        "value": "github_cli",
++        "label": "تسجيل دخول GitHub الرسمي عبر المتصفح (GitHub CLI)",
++        "handler": "_tutorial_github_cli_fallback",
++    },),
++}
++_SERVICE_AUTH_CHECKS = {
++    "github": "_tutorial_existing_github_auth",
++}
 +
 +
 +def _tutorial_command_event(source: Any, command: str, args: str = "") -> Any:
@@ -240,6 +262,18 @@ index 00000000..514aca74
 +            return
 +        rows = _tutorial_service_rows(response, pattern)
 +        if not rows:
++            auth_check = _SERVICE_AUTH_CHECKS.get(service)
++            if auth_check:
++                auth_method = await getattr(self, auth_check)()
++                if auth_method:
++                    await self._tutorial_send(
++                        event, chat_id,
++                        f"وجدت اتصال GitHub موجودًا داخل Hermes ({auth_method})؛ سأستخدمه بدل إنشاء اتصال مكرر.",
++                    )
++                    await self._tutorial_next_account_step(event, chat_id, service)
++                    return
++            if await self._tutorial_fallback_step(event, chat_id, service):
++                return
 +            await self._tutorial_send(
 +                event, chat_id,
 +                f"لا يعرض حساب Hermes الحالي أي موصل {service_label} متاح. "
@@ -335,6 +369,246 @@ index 00000000..514aca74
 +                "الموصلات المتاحة: " + ", ".join(row["label"] for row in available)
 +                + ". أعد فتح /guide من محادثة خاصة للحصول على أزرار الربط.",
 +            )
++
++    async def _tutorial_fallback_step(self, event: Any, chat_id: str, service: str) -> bool:
++        fallbacks = _SERVICE_FALLBACKS.get(service, ())
++        if not fallbacks:
++            return False
++
++        async def selected(selected_chat: str, action: str) -> str:
++            if action == "continue":
++                await self._tutorial_next_account_step(event, selected_chat, service)
++                return "انتقلت إلى الخطوة التالية."
++            fallback = next((item for item in fallbacks if item["value"] == action), None)
++            if fallback is None:
++                return "هذا الخيار غير متاح؛ افتح /guide وحاول مجددًا."
++            await getattr(self, fallback["handler"])(event, selected_chat)
++            return "بدأت طريقة الربط البديلة؛ ستصلك تعليمات الإكمال هنا."
++
++        choices = [{"value": item["value"], "label": item["label"]} for item in fallbacks]
++        choices.append({"value": "continue", "label": "تخطَّ إلى الخطوة التالية"})
++        sent = await self._tutorial_send_picker(
++            event,
++            f"لا يوجد موصل {service} مستضاف في Hermes. سأستخدم طريقة تسجيل الدخول الرسمية الأسهل "
++            "المتاحة بدل طلب كلمة مرور أو رمز شخصي.",
++            choices,
++            selected,
++        )
++        if not sent:
++            await self._tutorial_send(
++                event, chat_id,
++                f"لا يوجد موصل {service} مستضاف. أعد فتح /guide من Telegram لاستخدام طريقة الربط البديلة.",
++            )
++        return sent
++
++    @staticmethod
++    def _tutorial_github_cli_env() -> tuple[str | None, dict[str, str]]:
++        gh = shutil.which("gh")
++        env = dict(os.environ)
++        for name in (
++            "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
++        ):
++            env.pop(name, None)
++        home = os.environ.get("HERMES_HOME")
++        if not home:
++            from hermes_cli.config import get_hermes_home
++
++            home = str(get_hermes_home())
++        home_fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY)
++        try:
++            try:
++                os.mkdir("gh-auth", mode=0o700, dir_fd=home_fd)
++            except FileExistsError:
++                pass
++            auth_fd = os.open(
++                "gh-auth", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=home_fd,
++            )
++            try:
++                if os.fstat(auth_fd).st_uid != os.geteuid():
++                    raise PermissionError("GitHub CLI config directory is not owned by this user")
++                os.fchmod(auth_fd, 0o700)
++            finally:
++                os.close(auth_fd)
++        finally:
++            os.close(home_fd)
++        auth_dir = os.path.join(home, "gh-auth")
++        env["GH_CONFIG_DIR"] = auth_dir
++        browser = shutil.which("true")
++        if browser:
++            env["BROWSER"] = browser
++        return gh, env
++
++    async def _tutorial_github_cli_fallback(self, event: Any, chat_id: str) -> None:
++        try:
++            gh, env = self._tutorial_github_cli_env()
++        except OSError:
++            logger.warning("Could not prepare secure GitHub CLI config directory", exc_info=True)
++            await self._tutorial_send(
++                event, chat_id,
++                "تعذر تجهيز مساحة آمنة لتسجيل دخول GitHub. لم أبدأ تسجيل الدخول؛ "
++                "تحقق من صلاحيات مجلد Hermes ثم أعد المحاولة.",
++            )
++            return
++        if gh is None:
++            await self._tutorial_send(
++                event, chat_id,
++                "لم أجد GitHub CLI على هذا الخادم، لذلك لا أستطيع بدء تسجيل الدخول الآمن. "
++                "لا ترسل رمزًا أو كلمة مرور هنا.",
++            )
++            return
++        identity = await asyncio.to_thread(self._tutorial_github_cli_identity, gh, env)
++        if identity:
++            await self._tutorial_send(
++                event, chat_id,
++                f"وجدت اتصال GitHub قائمًا باسم @{identity} عبر GitHub CLI؛ لن أطلب تسجيل الدخول مرة أخرى.",
++            )
++            await self._tutorial_next_account_step(event, chat_id, "github")
++            return
++
++        lock = getattr(self, "_tutorial_github_auth_lock", None)
++        if lock is None:
++            lock = self._tutorial_github_auth_lock = threading.Lock()
++        active = getattr(self, "_tutorial_github_auth_active", None)
++        if not isinstance(active, set):
++            active = self._tutorial_github_auth_active = set()
++        with lock:
++            if chat_id in active:
++                await self._tutorial_send(
++                    event, chat_id,
++                    "طلب تسجيل دخول GitHub قيد الانتظار بالفعل. أكمل الرمز الذي أرسلته لك أو انتظر انتهاءه.",
++                )
++                return
++            active.add(chat_id)
++
++        await self._tutorial_send(
++            event, chat_id,
++            "سأبدأ الآن GitHub CLI باستخدام تسجيل الدخول الرسمي عبر المتصفح. سيظهر لك رابط ورمز مؤقت "
++            "هنا؛ أدخلهما بنفسك في github.com/device. لا ترسل الرمز مرة أخرى في المحادثة.",
++        )
++        loop = asyncio.get_running_loop()
++        worker = threading.Thread(
++            target=self._tutorial_github_cli_worker,
++            args=(event, chat_id, gh, env, loop, lock, active),
++            name="hermes-github-device-login",
++            daemon=True,
++        )
++        worker.start()
++
++    async def _tutorial_existing_github_auth(self) -> str | None:
++        def inspect_auth() -> str | None:
++            from tools.skills_hub_github import GitHubAuth
++
++            auth = GitHubAuth()
++            return auth.auth_method() if auth.is_authenticated() else None
++
++        return await asyncio.to_thread(inspect_auth)
++
++    @staticmethod
++    def _tutorial_github_cli_identity(gh: str, env: dict[str, str]) -> str | None:
++        try:
++            result = subprocess.run(
++                [gh, "api", "user", "--jq", ".login"],
++                capture_output=True,
++                text=True,
++                timeout=10,
++                stdin=subprocess.DEVNULL,
++                env=env,
++                check=False,
++            )
++        except (OSError, subprocess.TimeoutExpired):
++            return None
++        if result.returncode != 0:
++            return None
++        login = result.stdout.strip()
++        return login if re.fullmatch(r"[A-Za-z0-9-]{1,39}", login) else None
++
++    def _tutorial_github_cli_worker(
++        self, event: Any, chat_id: str, gh: str, env: dict[str, str],
++        loop: asyncio.AbstractEventLoop, lock: threading.Lock, active: set[str],
++    ) -> None:
++        process = None
++        master_fd = slave_fd = None
++
++        def send(text: str) -> None:
++            future = asyncio.run_coroutine_threadsafe(self._tutorial_send(event, chat_id, text), loop)
++            future.result(timeout=30)
++
++        try:
++            master_fd, slave_fd = pty.openpty()
++            process = subprocess.Popen(
++                [gh, "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"],
++                stdin=slave_fd,
++                stdout=slave_fd,
++                stderr=slave_fd,
++                env=env,
++                close_fds=True,
++                start_new_session=True,
++            )
++            os.close(slave_fd)
++            slave_fd = None
++            output = ""
++            code_sent = False
++            deadline = time.monotonic() + 15 * 60
++            while time.monotonic() < deadline:
++                readable, _, _ = select.select([master_fd], [], [], 0.5)
++                if readable:
++                    try:
++                        chunk = os.read(master_fd, 4096).decode("utf-8", "replace")
++                    except OSError:
++                        break
++                    output = (output + _ANSI_ESCAPE.sub("", chunk))[-8192:]
++                    if not code_sent:
++                        code = _DEVICE_CODE.search(output)
++                        if code:
++                            send(
++                                "افتح الرابط الرسمي https://github.com/login/device على جهازك، "
++                                f"وأدخل الرمز المؤقت: {code.group(0)}\n"
++                                "وافق على GitHub CLI هناك فقط؛ لا ترسل الرمز أو كلمة المرور في هذه المحادثة."
++                            )
++                            code_sent = True
++                if process.poll() is not None:
++                    break
++            if process.poll() is None:
++                process.terminate()
++                try:
++                    process.wait(timeout=5)
++                except subprocess.TimeoutExpired:
++                    process.kill()
++                    process.wait(timeout=5)
++            identity = self._tutorial_github_cli_identity(gh, env) if process.returncode == 0 else None
++            if identity:
++                send(f"تم التحقق من اتصال GitHub عبر GitHub CLI باسم @{identity}.")
++                future = asyncio.run_coroutine_threadsafe(
++                    self._tutorial_next_account_step(event, chat_id, "github"), loop,
++                )
++                future.result(timeout=60)
++            elif not code_sent:
++                send(
++                    "لم أتمكن من بدء تدفق تسجيل الدخول أو استلام رمز الجهاز. "
++                    "تحقق من توفر GitHub CLI ثم أعد فتح /guide."
++                )
++            else:
++                send(
++                    "لم يكتمل تسجيل دخول GitHub. أكمل الموافقة في صفحة الجهاز، ثم أعد فتح /guide "
++                    "للتحقق أو ابدأ طلبًا جديدًا."
++                )
++        except Exception:
++            logger.warning("GitHub CLI device authorization failed", exc_info=True)
++            try:
++                send("تعذر إكمال تسجيل الدخول عبر GitHub CLI. أعد فتح /guide للمحاولة مجددًا.")
++            except Exception:
++                logger.warning("Could not notify user about GitHub CLI authorization failure")
++        finally:
++            if process is not None and process.poll() is None:
++                process.terminate()
++            for fd in (master_fd, slave_fd):
++                if fd is not None:
++                    try:
++                        os.close(fd)
++                    except OSError:
++                        pass
++            with lock:
++                active.discard(chat_id)
 +
 +    async def _tutorial_next_account_step(self, event: Any, chat_id: str, service: str) -> None:
 +        if service == "google":
@@ -553,11 +827,25 @@ index 00000000..514aca74
 +
 +    async def _handle_start_command(self, event: Any) -> str | None:
 +        return await self._handle_tutorial_command(event)
++
++    async def _handle_github_command(self, event: Any) -> str:
++        source = getattr(event, "source", None)
++        if source is None or getattr(source, "chat_type", None) not in {"dm", "private"}:
++            return "لتسجيل دخول GitHub بأمان، أرسل /github من محادثة خاصة مع البوت."
++        auth_method = await self._tutorial_existing_github_auth()
++        if auth_method:
++            await self._tutorial_send(
++                event, str(source.chat_id),
++                f"وجدت اتصال GitHub موجودًا داخل Hermes ({auth_method})؛ لن أبدأ تسجيل دخول مكرر.",
++            )
++            return "استخدمت اتصال GitHub الموجود بالفعل."
++        await self._tutorial_github_cli_fallback(event, str(source.chat_id))
++        return "بدأت فحص اتصال GitHub؛ ستصلك الخطوات في هذه المحادثة الخاصة."
 diff --git a/hermes_cli/commands.py b/hermes_cli/commands.py
-index 1091fd74..fab33e8b 100644
+index 1091fd74..73a36d09 100644
 --- a/hermes_cli/commands.py
 +++ b/hermes_cli/commands.py
-@@ -318,2 +318,9 @@ COMMAND_REGISTRY: list[CommandDef] = [
+@@ -318,2 +318,11 @@ COMMAND_REGISTRY: list[CommandDef] = [
                 busy_policy="dispatch", desktop="messaging"),
 +    CommandDef("start", "Welcome and optional button-guided Hermes setup", "Info",
 +               gateway_only=True, busy_policy="dispatch", desktop="messaging"),
@@ -566,9 +854,11 @@ index 1091fd74..fab33e8b 100644
 +    CommandDef("tutorial", "Optional button-guided setup for accounts and model providers", "Info",
 +               gateway_only=True, args_hint="[start]", busy_policy="dispatch",
 +               desktop="messaging"),
++    CommandDef("github", "Connect GitHub with Hermes or GitHub CLI", "Info",
++               gateway_only=True, busy_policy="dispatch", desktop="messaging"),
      CommandDef("billing", "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan", "Info",
 diff --git a/hermes_cli/commands_platforms.py b/hermes_cli/commands_platforms.py
-index cb086405..b45dbcd9 100644
+index cb086405..aff217ed 100644
 --- a/hermes_cli/commands_platforms.py
 +++ b/hermes_cli/commands_platforms.py
 @@ -112,3 +112,3 @@ _TELEGRAM_PRIORITY_TIERS: dict[str, tuple[str, ...]] = {
@@ -579,7 +869,7 @@ index cb086405..b45dbcd9 100644
 @@ -116,3 +116,3 @@ _TELEGRAM_MENU_PRIORITY = (
      "help", "new", "stop", "status", "resume", "model",
 -    "login",
-+    "login", "start", "guide", "tutorial",
++    "login", "start", "guide", "tutorial", "github",
      "key", "vault",
 diff --git a/plugins/platforms/telegram/adapter.py b/plugins/platforms/telegram/adapter.py
 index 5ef80e72..983892b5 100644

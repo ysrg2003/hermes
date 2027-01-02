@@ -105,6 +105,7 @@ def main() -> int:
     assert "tutorial" in registry_names, "tutorial missing from COMMAND_REGISTRY"
     assert "guide" in registry_names, "guide missing from COMMAND_REGISTRY"
     assert "start" in registry_names, "start missing from COMMAND_REGISTRY"
+    assert "github" in registry_names, "github missing from COMMAND_REGISTRY"
     assert normalize_provider("Google AI Studio") == "google"
     assert normalize_provider("gemini") == "google"
     assert normalize_provider("cloudflare") == "cloudflare"
@@ -146,6 +147,7 @@ def main() -> int:
     assert "tutorial" in menu_names, "tutorial missing from Telegram command menu"
     assert "guide" in menu_names, "guide missing from Telegram command menu"
     assert "start" in menu_names, "start missing from Telegram command menu"
+    assert "github" in menu_names, "github missing from Telegram command menu"
     assert "vault" in GatewayBusySessionMixin._PLAIN_COMMANDS, "vault missing from busy plain commands"
     assert "vault" in GatewayBusySessionMixin._IDLE_COMMANDS, "vault missing from idle commands"
     assert "tutorial" in GatewayBusySessionMixin._PLAIN_COMMANDS, "tutorial missing from busy commands"
@@ -154,6 +156,8 @@ def main() -> int:
     assert "guide" in GatewayBusySessionMixin._IDLE_COMMANDS, "guide missing from idle commands"
     assert "start" in GatewayBusySessionMixin._PLAIN_COMMANDS, "start missing from busy commands"
     assert "start" in GatewayBusySessionMixin._IDLE_COMMANDS, "start missing from idle commands"
+    assert "github" in GatewayBusySessionMixin._PLAIN_COMMANDS, "github missing from busy commands"
+    assert "github" in GatewayBusySessionMixin._IDLE_COMMANDS, "github missing from idle commands"
 
     old_home = os.environ.get("HERMES_HOME")
     temp = tempfile.TemporaryDirectory(prefix="hermes-key-test-")
@@ -192,6 +196,114 @@ def main() -> int:
         assert native_result["connectors"][0]["connector"] == "gmail"
         assert connector_tool.manage_connections.call_args.args[0] == {"action": "status", "kind": "hosted"}
         assert connector_tool.manage_connections.call_args.kwargs["connectors_available"] is available
+
+        # When Hermes has no GitHub connector, use the registered official CLI alternative.
+        runner.adapter = _TutorialAdapter()
+
+        async def no_hosted_connectors(args):
+            return {"connectors": []}
+
+        runner._tutorial_manage_connections = no_hosted_connectors
+        runner._tutorial_existing_github_auth = mock.AsyncMock(return_value=None)
+        runner._tutorial_github_cli_fallback = mock.AsyncMock()
+        with mock.patch("gateway.approval_actor.opener_authority", return_value=None):
+            awaitable = GatewayTutorialCommandsMixin._tutorial_service_step.__get__(
+                runner, GatewayTutorialCommandsMixin
+            )(_Event("/guide"), _Source.chat_id, "github")
+            _run(awaitable)
+            github_fallback = runner.adapter.pickers[-1]
+            assert {choice["value"] for choice in github_fallback["choices"]} == {
+                "github_cli", "continue",
+            }
+            _run(github_fallback["on_choice_selected"](_Source.chat_id, "github_cli"))
+            runner._tutorial_github_cli_fallback.assert_awaited_once()
+
+        # Existing Hermes GitHub credentials take precedence over an additional login.
+        runner.adapter = _TutorialAdapter()
+        runner._tutorial_existing_github_auth = mock.AsyncMock(return_value="github-app")
+        with mock.patch("gateway.approval_actor.opener_authority", return_value=None):
+            _run(GatewayTutorialCommandsMixin._tutorial_service_step.__get__(
+                runner, GatewayTutorialCommandsMixin
+            )(_Event("/guide"), _Source.chat_id, "github"))
+        assert any("github-app" in text for _, text in runner.adapter.messages)
+        assert runner.adapter.pickers, "existing GitHub auth did not advance the guide"
+        runner._tutorial_github_cli_fallback.reset_mock()
+        _run(GatewayTutorialCommandsMixin._handle_github_command.__get__(
+            runner, GatewayTutorialCommandsMixin
+        )(_Event("/github")))
+        assert any("اتصال GitHub موجودًا داخل Hermes" in text for _, text in runner.adapter.messages)
+        runner._tutorial_github_cli_fallback.assert_not_awaited()
+
+        # The CLI login uses an isolated, private config directory, not Actions' service token.
+        with mock.patch.dict(os.environ, {
+            "HERMES_HOME": temp.name,
+            "GH_TOKEN": "actions-token",
+            "GITHUB_TOKEN": "actions-token",
+        }), mock.patch(
+            "gateway.slash_commands_tutorial.shutil.which",
+            side_effect=lambda name: "/usr/bin/gh" if name == "gh" else None,
+        ):
+            gh, gh_env = GatewayTutorialCommandsMixin._tutorial_github_cli_env()
+        assert gh
+        assert "GH_TOKEN" not in gh_env and "GITHUB_TOKEN" not in gh_env
+        assert gh_env["GH_CONFIG_DIR"] == str(Path(temp.name, "gh-auth"))
+        assert stat.S_IMODE(Path(temp.name, "gh-auth").stat().st_mode) == 0o700
+
+        unsafe_home = Path(temp.name, "unsafe-home")
+        unsafe_home.mkdir()
+        redirect_target = Path(temp.name, "redirect-target")
+        redirect_target.mkdir()
+        (unsafe_home / "gh-auth").symlink_to(redirect_target, target_is_directory=True)
+        with mock.patch.dict(os.environ, {"HERMES_HOME": str(unsafe_home)}):
+            try:
+                GatewayTutorialCommandsMixin._tutorial_github_cli_env()
+            except OSError:
+                pass
+            else:
+                raise AssertionError("GitHub CLI config followed a symlink")
+        assert not list(redirect_target.iterdir()), "symlink target was modified"
+
+        runner.adapter = _TutorialAdapter()
+        with mock.patch.object(
+            GatewayTutorialCommandsMixin, "_tutorial_github_cli_env", side_effect=OSError("unsafe path")
+        ), mock.patch("gateway.slash_commands_tutorial.logger.warning"):
+            _run(GatewayTutorialCommandsMixin._tutorial_github_cli_fallback(
+                runner, _Event("/guide"), _Source.chat_id
+            ))
+        assert any("تعذر تجهيز مساحة آمنة" in text for _, text in runner.adapter.messages)
+
+        # The worker relays only the official device URL/code, then checks the resulting account.
+        fake_gh = Path(temp.name, "fake-gh")
+        fake_gh.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys, time\n"
+            "if sys.argv[1:3] == ['auth', 'login']:\n"
+            " print('Your one-time code is: ABCD-EFGH', flush=True)\n"
+            " time.sleep(0.2)\n"
+            "elif sys.argv[1:3] == ['api', 'user']:\n"
+            " print('test-account')\n",
+            encoding="utf-8",
+        )
+        fake_gh.chmod(0o700)
+
+        async def run_fake_github_auth():
+            runner.adapter = _TutorialAdapter()
+            runner._tutorial_next_account_step = mock.AsyncMock()
+            auth_lock = __import__("threading").Lock()
+            auth_active = {_Source.chat_id}
+            await asyncio.to_thread(
+                GatewayTutorialCommandsMixin._tutorial_github_cli_worker,
+                runner, _Event("/guide"), _Source.chat_id, str(fake_gh),
+                gh_env, asyncio.get_running_loop(), auth_lock, auth_active,
+            )
+            assert any("github.com/login/device" in text and "ABCD-EFGH" in text
+                       for _, text in runner.adapter.messages)
+            assert any("test-account" in text for _, text in runner.adapter.messages)
+            runner._tutorial_next_account_step.assert_awaited_once()
+            assert not auth_active
+
+        _run(run_fake_github_auth())
+        del runner._tutorial_next_account_step
 
         # The guide advances only after login is verified and uses Hermes' hosted OAuth connectors.
         runner.adapter = _TutorialAdapter()
@@ -232,6 +344,7 @@ def main() -> int:
                     return {"connectors": [
                         {"connector": "gmail", "name": "Gmail", "connected": google_connected},
                         {"connector": "google_drive", "name": "Google Drive", "connected": True},
+                        {"connector": "github", "name": "GitHub", "connected": True},
                     ]}
                 return {"targets": [{
                     "name": "gmail",

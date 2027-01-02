@@ -38,6 +38,7 @@ env:
   PYTHONUNBUFFERED: "1"
   PUBLIC_REPO: ${{ github.workspace }}
   HERMES_HOME: ${{ github.workspace }}/.hermes
+  GH_CONFIG_DIR: ${{ github.workspace }}/.hermes/gh-auth
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/state
   # Pin the Hermes version so the install cache is stable and the build is reproducible.
@@ -178,7 +179,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HERMES_HOME" "$WORKSPACE"
-          for item in config.yaml state.db sessions skills memory memories auth.json vault .env browser-profile; do
+          for item in config.yaml state.db sessions skills memory memories auth.json vault .env browser-profile gh-auth; do
             if [ -e "$STATE_DIR/$item" ]; then
               cp -a "$STATE_DIR/$item" "$HERMES_HOME/"
             fi
