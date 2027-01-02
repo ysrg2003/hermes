@@ -207,20 +207,20 @@ def main() -> int:
             native_result = _run(GatewayTutorialCommandsMixin._tutorial_manage_connections(
                 runner, {"action": "status", "kind": "hosted"}
             ))
-        assert native_result["connectors"][0]["connector"] == "gmail"
-        assert connector_tool.manage_connections.call_args.args[0] == {"action": "status", "kind": "hosted"}
-        assert connector_tool.manage_connections.call_args.kwargs["connectors_available"] is available
-        connector_tool.manage_connections.side_effect = RuntimeError("simulated connector failure")
-        connection_error = _run(GatewayTutorialCommandsMixin._tutorial_manage_connections(
-            runner, {"action": "status", "kind": "hosted"}
-        ))
-        assert isinstance(connection_error, dict) and "error" in connection_error, (
-            f"expected a sanitized error mapping, got: {connection_error!r}"[:1000]
-        )
-        assert connection_error["error"].startswith(
-            "Hermes connection action failed (RuntimeError)."
-        ), connection_error["error"][:500]
-        assert "simulated connector failure" not in connection_error["error"]
+            assert native_result["connectors"][0]["connector"] == "gmail"
+            assert connector_tool.manage_connections.call_args.args[0] == {"action": "status", "kind": "hosted"}
+            assert connector_tool.manage_connections.call_args.kwargs["connectors_available"] is available
+
+            # Keep the error path inside the mock patch: outside it, the real
+            # manage_connections returns a connector list and the error branch is skipped.
+            connector_tool.manage_connections.side_effect = RuntimeError("simulated connector failure")
+            connection_error = _run(GatewayTutorialCommandsMixin._tutorial_manage_connections(
+                runner, {"action": "status", "kind": "hosted"}
+            ))
+            assert connection_error["error"].startswith(
+                "Hermes connection action failed (RuntimeError)."
+            )
+            assert "simulated connector failure" not in connection_error["error"]
 
         # When Hermes has no GitHub connector, use the registered official CLI alternative.
         runner.adapter = _TutorialAdapter()
