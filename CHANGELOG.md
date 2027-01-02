@@ -4,6 +4,7 @@
 
 - Make GitHub CLI device authorization headless-safe, explicitly deliver its device code, and fail visibly when no code arrives within 60 seconds instead of leaving a stale pending request.
 - Report thrown or unavailable hosted-connection tool errors without exposing internal exception details; do not tell users that a code was sent unless it was received.
+- Apply a built-in-first connection policy: use Hermes-native connectors/providers/MCPs when available, otherwise the simplest official method (documented OAuth/API key/MCP config), with step-by-step chat/guide guidance, AI troubleshooting, vault-only secrets, and verification before claiming success.
 
 ## Unreleased — free-model quota and credential audit
 
