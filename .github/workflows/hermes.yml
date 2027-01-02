@@ -283,7 +283,7 @@ jobs:
       - name: Configure free catalog
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          KILO_BASE_URL: http://127.0.0.1:8787/v1
+          KILO_BASE_URL: http://127.0.0.1:8787/api/v1
         run: |
           set -euo pipefail
           python3 -m pip install --quiet ruamel.yaml

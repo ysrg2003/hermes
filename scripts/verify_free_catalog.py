@@ -90,7 +90,7 @@ def main() -> int:
     if kilo_entry:
         assert kilo_entry.get("base_url") in (
             "https://ai-gateway.kilo.ai/api/v1",
-            "http://127.0.0.1:8787/v1",
+            "http://127.0.0.1:8787/api/v1",
         ), kilo_entry
         assert kilo_entry.get("extra_headers") in (None, {}), (
             "Kilo must not inject an Authorization header; an empty value is still sent and Kilo returns 401"
@@ -98,7 +98,7 @@ def main() -> int:
         assert not kilo_entry.get("api_key") and not kilo_entry.get("key_env"), (
             "Kilo must stay keyless; a stored key would defeat the anonymous relay"
         )
-        if kilo_entry["base_url"] == "http://127.0.0.1:8787/v1":
+        if kilo_entry["base_url"] == "http://127.0.0.1:8787/api/v1":
             from contextlib import contextmanager
             from unittest import mock
 
@@ -123,7 +123,7 @@ def main() -> int:
             with mock.patch.object(kilo_proxy, "urlopen", fake_urlopen):
                 status, _, _ = kilo_proxy.forward_request(
                     "POST",
-                    "/v1/chat/completions",
+                    "/api/v1/chat/completions",
                     {"authorization": "Bearer no-key-required", "content-type": "application/json"},
                     b"{}",
                 )
