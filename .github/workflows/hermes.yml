@@ -335,7 +335,7 @@ jobs:
             exit 0
           fi
           MINUTES=120
-          RUN_URL=$(gh workflow run try-model -R ysrg2003/google-ai-model -f minutes=$MINUTES -f login=true 2>&1)
+          RUN_URL=$(gh workflow run try-model -R ysrg2003/google-ai-model -f minutes=$MINUTES -f login=false 2>&1)
           RUN_ID=$(printf '%s' "$RUN_URL" | grep -oE '/runs/[0-9]+' | grep -oE '[0-9]+' | head -1)
           if [ -z "$RUN_ID" ]; then echo "::warning::Could not start the trial: $RUN_URL"; exit 0; fi
           echo "Started try-model run $RUN_ID"
