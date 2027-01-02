@@ -10,7 +10,7 @@ on:
       max_seconds:
         description: "Gateway block seconds (default 19800)"
         required: false
-        default: "6600"
+        default: "7500"
       chain:
         description: "Chain another run after this one"
         required: false
@@ -67,7 +67,7 @@ jobs:
             echo "GAIM secrets not set; skipping the trial provider."
             exit 0
           fi
-          MINUTES=115
+          MINUTES=120
           RUN_ID=$(gh workflow run try-model -R ysrg2003/google-ai-model -f minutes=$MINUTES -f login=true --json databaseId --jq .databaseId)
           echo "Started try-model run $RUN_ID"
           URL=""
