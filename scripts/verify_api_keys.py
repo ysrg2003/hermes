@@ -214,9 +214,12 @@ def main() -> int:
         connection_error = _run(GatewayTutorialCommandsMixin._tutorial_manage_connections(
             runner, {"action": "status", "kind": "hosted"}
         ))
+        assert isinstance(connection_error, dict) and "error" in connection_error, (
+            f"expected a sanitized error mapping, got: {connection_error!r}"[:1000]
+        )
         assert connection_error["error"].startswith(
             "Hermes connection action failed (RuntimeError)."
-        )
+        ), connection_error["error"][:500]
         assert "simulated connector failure" not in connection_error["error"]
 
         # When Hermes has no GitHub connector, use the registered official CLI alternative.
