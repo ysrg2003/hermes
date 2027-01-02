@@ -156,6 +156,7 @@ jobs:
           PATCH="$GITHUB_WORKSPACE/patches/free-models.patch"
           API_PATCH="$GITHUB_WORKSPACE/patches/api-keys.patch"
           TUTORIAL_PATCH="$GITHUB_WORKSPACE/patches/tutorial.patch"
+          LOGIN_PATCH="$GITHUB_WORKSPACE/patches/github-login-fix.patch"
           PRE_PATCH="$GITHUB_WORKSPACE/patches/pending-pre-admission.patch"
           INSTALL_DIR="$GITHUB_WORKSPACE/.hermes/hermes-agent"
           SOURCE_DIR="$INSTALL_DIR"
@@ -170,6 +171,8 @@ jobs:
           tr -d '\015' < "$TUTORIAL_PATCH" > "$RUNNER_TEMP/tutorial.patch"
           TUTORIAL_PATCH="$RUNNER_TEMP/tutorial.patch"
           git -C "$SOURCE_DIR" apply --recount "$TUTORIAL_PATCH"
+          tr -d '\015' < "$GITHUB_WORKSPACE/patches/github-login-fix.patch" > "$RUNNER_TEMP/github-login-fix.patch"
+          git -C "$SOURCE_DIR" apply --recount "$RUNNER_TEMP/github-login-fix.patch"
           git -C "$SOURCE_DIR" apply --recount "$PRE_PATCH"
           cp "$GITHUB_WORKSPACE/scripts/verify_free_catalog.py" "$INSTALL_DIR/verify_free_catalog.py"
           export VERIFY_FREE_UNIT=1
