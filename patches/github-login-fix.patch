@@ -6,7 +6,7 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
  _GOOGLE_SERVICE = re.compile(r"google|gmail|gdrive", re.IGNORECASE)
  _GITHUB_SERVICE = re.compile(r"github", re.IGNORECASE)
 -_DEVICE_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4}\b")
-+_DEVICE_CODE = re.compile(r"\b[A-Z0-9]{4}-?[A-Z0-9]{4}\b", re.IGNORECASE)
++_DEVICE_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4}\b", re.IGNORECASE)
  _ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
  
  # Add a Hermes-native alternative here when a service has no hosted connector.
