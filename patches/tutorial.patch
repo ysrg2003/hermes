@@ -1,3 +1,38 @@
+diff --git a/agent/prompt_builder.py b/agent/prompt_builder.py
+index 3d28473b..9e0a7d4b 100644
+--- a/agent/prompt_builder.py
++++ b/agent/prompt_builder.py
+@@ -267,2 +267,17 @@ SKILLS_GUIDANCE = "When you work out a non-trivial workflow, record it with skil
+ 
++SERVICE_CONNECTION_GUIDANCE = (
++    "# External service connections\n"
++    "When a task needs a service, first call `manage_connections` with `action='status', kind='all'`. Reuse an "
++    "existing Hermes-hosted account or MCP connection and its tools; do not create a duplicate login.\n"
++    "If no connection exists, research the service's official docs (use `web_search` when available) and choose "
++    "the least-step safe option. Prefer its official remote MCP with OAuth via "
++    "`manage_connections(action='install', connectors=[{name, mcp:true, url, auth:'oauth'}])`; Vercel's official "
++    "MCP is `https://mcp.vercel.com`. If no official OAuth MCP exists, use an official browser/device CLI flow or "
++    "a Hermes service helper such as `/github`; never run an unverified third-party installer. Let the supported "
++    "consent flow authorize installs. Never ask for passwords, one-time codes, or raw tokens in chat; collect an "
++    "API key only through a masked `env_keys`/vault flow when required. Verify with `status` before claiming "
++    "success. If there is no safe supported path or the necessary tool is unavailable, say what is missing "
++    "instead of guessing or claiming a connection."
++)
++
+ KANBAN_GUIDANCE = (
+diff --git a/agent/system_prompt.py b/agent/system_prompt.py
+index 06d5a3d6..39f61784 100644
+--- a/agent/system_prompt.py
++++ b/agent/system_prompt.py
+@@ -25,3 +25,3 @@ from agent.prompt_builder import (
+     PARALLEL_TOOL_CALL_GUIDANCE, PLATFORM_HINTS, SESSION_SEARCH_GUIDANCE,
+-    SKILLS_GUIDANCE, STEER_CHANNEL_NOTE, TASK_COMPLETION_GUIDANCE, TELEGRAM_RICH_MESSAGES_HINT,
++    SERVICE_CONNECTION_GUIDANCE, SKILLS_GUIDANCE, STEER_CHANNEL_NOTE, TASK_COMPLETION_GUIDANCE, TELEGRAM_RICH_MESSAGES_HINT,
+     TOOL_USE_ENFORCEMENT_GUIDANCE, TOOL_USE_ENFORCEMENT_MODELS, drain_truncation_warnings,
+@@ -311,2 +311,3 @@ def _tool_guidance_block(agent: Any) -> Optional[str]:
+         SKILLS_GUIDANCE if "skill_manage" in names else None,
++        SERVICE_CONNECTION_GUIDANCE if "manage_connections" in names else None,
+         _kanban_guidance,
 diff --git a/gateway/run_busy.py b/gateway/run_busy.py
 index 630006c6..6fb9592c 100644
 --- a/gateway/run_busy.py
@@ -881,6 +916,26 @@ index 5ef80e72..983892b5 100644
 +        if self._choice_picker_state.get(chat_id) is state:
 +            self._choice_picker_state.pop(chat_id, None)
  
+diff --git a/tests/agent/test_system_prompt.py b/tests/agent/test_system_prompt.py
+index dea9f0e2..3bbbe916 100644
+--- a/tests/agent/test_system_prompt.py
++++ b/tests/agent/test_system_prompt.py
+@@ -111,2 +111,15 @@ def test_kanban_guidance_fallback_requires_owned_worker_task(monkeypatch, task_i
+ 
++def test_connection_guidance_is_injected_only_when_connection_tool_is_available():
++    from agent.prompt_builder import SERVICE_CONNECTION_GUIDANCE
++    from agent.system_prompt import _tool_guidance_block
++
++    connected_agent = _make_agent(valid_tool_names={"manage_connections"})
++    assert _tool_guidance_block(connected_agent) == SERVICE_CONNECTION_GUIDANCE
++    assert "https://mcp.vercel.com" in SERVICE_CONNECTION_GUIDANCE
++    assert "official docs" in SERVICE_CONNECTION_GUIDANCE
++
++    agent_without_connection_tool = _make_agent(valid_tool_names={"clarify"})
++    assert _tool_guidance_block(agent_without_connection_tool) is None
++
++
+ @pytest.mark.parametrize("stores", [(True, True), (False, True), (True, False), (False, False)])
 diff --git a/tests/gateway/test_telegram_picker_message_binding.py b/tests/gateway/test_telegram_picker_message_binding.py
 index ea503d28..b1cfae9b 100644
 --- a/tests/gateway/test_telegram_picker_message_binding.py
@@ -924,3 +979,14 @@ index ea503d28..b1cfae9b 100644
 +    state = adapter._choice_picker_state["12345"]
 +    assert state["msg_id"] == 42
 +    assert state["choices"][0]["value"] == "check"
+diff --git a/tools/connectors/tool.py b/tools/connectors/tool.py
+index c1bbe87b..4fa5fd88 100644
+--- a/tools/connectors/tool.py
++++ b/tools/connectors/tool.py
+@@ -162,2 +162,6 @@ MANAGE_CONNECTIONS_SCHEMA: dict[str, Any] = {
+         "Connect hosted app accounts and install or manage plain MCP servers. "
++        "For any service task, check status first and reuse existing Hermes connections. If none exists, prefer "
++        "the service's official remote MCP with OAuth after checking its official docs (for example Vercel at "
++        "https://mcp.vercel.com); otherwise use an official browser/device login helper. Never ask for passwords, "
++        "one-time codes, or raw tokens in chat, and never guess an unofficial endpoint. "
+         "Action 'status' inspects hosted connectors (Nous Portal) and plain MCP servers (every install; cached; "

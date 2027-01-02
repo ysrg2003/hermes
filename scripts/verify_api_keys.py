@@ -31,8 +31,12 @@ from gateway.run_busy import GatewayBusySessionMixin
 from gateway.slash_commands_vault import GatewayVaultCommandsMixin
 from gateway.slash_commands_tutorial import GatewayTutorialCommandsMixin
 from gateway.secrets_vault import SecretsVault
+from agent.prompt_builder import SERVICE_CONNECTION_GUIDANCE
+from agent.system_prompt import _tool_guidance_block
 from hermes_cli.commands import COMMAND_REGISTRY
 from hermes_cli.commands_platforms import telegram_menu_commands
+from tools.connectors.tool import MANAGE_CONNECTIONS_SCHEMA
+from tools.connectors.targets import normalize_targets, validate_action
 from hermes_cli.free_models import format_provider_groups, merge_catalog_picker_providers, provider_groups
 from tools.registry import registry as tool_registry
 from tools.toolsets import _get_platform_tools, resolve_toolset
@@ -106,6 +110,16 @@ def main() -> int:
     assert "guide" in registry_names, "guide missing from COMMAND_REGISTRY"
     assert "start" in registry_names, "start missing from COMMAND_REGISTRY"
     assert "github" in registry_names, "github missing from COMMAND_REGISTRY"
+    assert _tool_guidance_block(types.SimpleNamespace(
+        valid_tool_names={"manage_connections"}
+    )) == SERVICE_CONNECTION_GUIDANCE
+    assert _tool_guidance_block(types.SimpleNamespace(valid_tool_names={"clarify"})) is None
+    assert "https://mcp.vercel.com" in MANAGE_CONNECTIONS_SCHEMA["description"]
+    managed_targets, mcp_targets, target_error = normalize_targets([{
+        "name": "vercel", "mcp": True, "url": "https://mcp.vercel.com", "auth": "oauth",
+    }])
+    assert target_error is None, target_error
+    assert validate_action("install", managed_targets, mcp_targets) is None
     assert normalize_provider("Google AI Studio") == "google"
     assert normalize_provider("gemini") == "google"
     assert normalize_provider("cloudflare") == "cloudflare"
