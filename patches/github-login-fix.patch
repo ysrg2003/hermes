@@ -19,6 +19,15 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
          )
          loop = asyncio.get_running_loop()
          worker = threading.Thread(
+@@ -506,7 +506,7 @@
+             process = subprocess.Popen(
+                 [
+                     gh, "auth", "login", "--hostname", "github.com",
+-                    "--git-protocol", "https", "--web", "--clipboard=false",
++                    "--git-protocol", "https", "--web", "--clipboard=false", "--no-expiring",
+                 ],
+                 stdin=slave_fd,
+                 stdout=slave_fd,
 @@ -519,6 +519,7 @@
              slave_fd = None
              output = ""
@@ -50,7 +59,7 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
                              )
                              code_sent = True
                              logger.info("GitHub CLI device code received for chat %s", chat_id)
-@@ -561,8 +568,7 @@
+@@ -561,20 +568,20 @@
                  future.result(timeout=60)
              elif not code_sent:
                  send(
@@ -60,3 +69,19 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
                  )
              else:
                  send(
+                     "لم يكتمل تسجيل دخول GitHub. أكمل الموافقة في صفحة الجهاز، ثم أعد فتح /guide "
+                     "للتحقق أو ابدأ طلبًا جديدًا."
+                 )
+-        except Exception:
++        except Exception as exc:
+             logger.warning("GitHub CLI device authorization failed", exc_info=True)
+             try:
+-                send("تعذر إكمال تسجيل الدخول عبر GitHub CLI. أعد فتح /guide للمحاولة مجددًا.")
++                detail = locals().get("output", "")[-800:]
++                send("تعذر إكمال تسجيل الدخول عبر GitHub CLI (" + type(exc).__name__ + "): " + detail + " أعد /guide أو استخدم /github.")
+             except Exception:
+-                logger.warning("Could not notify user about GitHub CLI authorization failure")
++                send("تعذر إكمال تسجيل الدخول عبر GitHub CLI. أعد /guide.")
+         finally:
+             if process is not None and process.poll() is None:
+                 process.terminate()
