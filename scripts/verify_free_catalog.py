@@ -14,6 +14,10 @@ import json
 import os
 import sys
 from pathlib import Path
+public_repo = os.environ.get("PUBLIC_REPO")
+if public_repo:
+    sys.path.insert(0, str(Path(public_repo) / "scripts"))
+
 
 
 def _fixture() -> Path:
