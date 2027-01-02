@@ -221,9 +221,7 @@ Manual checks: **Hermes Preflight** (install/browser/state repo/Kilo selection)
 and **Browser Profile Persistence Test** (marker written in one job, read back
 after a state restore). `Nous OAuth Login` refreshes `auth.json`.
 
-Known caveats: preflight asserts an older `verification_method` string than the
-generator writes, so it can fail after selecting a valid model (see
-[AGENTS.md](AGENTS.md) → Known issues). A catalog with zero verified models makes
+Known caveats: a catalog with zero verified models makes
 `free_model.py` exit nonzero and stops the run; the workflow's `if: always()`
 final save still executes.
 

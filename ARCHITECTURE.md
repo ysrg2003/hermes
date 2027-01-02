@@ -153,9 +153,7 @@ Four levels, from offline to deployed:
    model pick → Telegram config → identity/toolset checks → gateway → final
    save (browser included) → optional chained dispatch.
 
-Known caveats: preflight currently asserts an older `verification_method` string
-than the catalog generator writes (see `AGENTS.md` → Known issues), so a fresh
-preflight can fail after selecting a valid model. A catalog with zero verified
+Known caveats: a catalog with zero verified
 models also makes `scripts/free_model.py` exit nonzero and stops the run; the
 workflow's `if: always()` final save still executes.
 

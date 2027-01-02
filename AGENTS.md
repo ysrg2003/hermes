@@ -67,12 +67,6 @@ Keep public Actions logs free of prompts, replies, and credential values. Avoid 
 
 ## Known issues (verify before relying on them)
 
-- `.github/workflows/hermes_preflight.yml` asserts
-  `verification_method == "live chat request"`, but `scripts/free_models.py`
-  writes `"live chat response with nonempty assistant text"`. With the current
-  catalog the preflight selection step can fail after picking a valid model;
-  align the assertion with `LIVE_CHAT_VERIFICATION_METHOD` before relying on
-  preflight.
 - `scripts/run_agent.py` accepts a `session` argument in `run_hermes` and logs
   the id, but never passes it to the Hermes CLI, and `session_key()` output is
   not used for resume. The legacy runner starts a fresh one-shot session per
