@@ -57,7 +57,10 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import sys
           from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from free_models import LIVE_CHAT_VERIFICATION_METHOD
           catalog = json.loads(Path("free-models.json").read_text(encoding="utf-8"))
           model = next(row for row in catalog["models"] if row["model"] == os.environ["MODEL"])
           assert os.environ["PROVIDER"] == "free-kilocode"
@@ -67,7 +70,7 @@ jobs:
           }
           assert model["free"] and model["verified"] and model["usable"]
           assert not model["requires_key"]
-          assert model["verification_method"] == "live chat request"
+          assert model["verification_method"] == LIVE_CHAT_VERIFICATION_METHOD
           print("live-verified Kilo Nemotron model selection ok")
           PY
 
