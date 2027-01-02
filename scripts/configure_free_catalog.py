@@ -56,10 +56,15 @@ def load_catalog(path: Path) -> dict[str, Any]:
 
 
 def excluded_builtin_providers(provider_registry) -> list[str]:
-    """Hide other built-ins from the free picker, but keep Hermes' own Nous Portal."""
+    """Hide other built-ins from the free picker, but keep Hermes' own Nous Portal.
+
+    Match on the substring so registry aliases (``nous``, ``nous-portal``,
+    ``nousresearch``, ``nous_portal``) cannot accidentally hide the native
+    OAuth provider from ``/model``.
+    """
     return [
         str(provider) for provider in provider_registry
-        if str(provider).lower() not in {"nous", "nous-portal", "nousresearch"}
+        if "nous" not in str(provider).lower()
     ]
 
 

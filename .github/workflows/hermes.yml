@@ -76,6 +76,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
+      - name: Validate gateway block budget
+        run: |
+          set -euo pipefail
+          case "$GATEWAY_MAX_SECONDS" in
+            ''|*[!0-9]*)
+              echo "GATEWAY_MAX_SECONDS must be a positive number, got: $GATEWAY_MAX_SECONDS" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$GATEWAY_MAX_SECONDS" -le 0 ]; then
+            echo "GATEWAY_MAX_SECONDS must be greater than 0." >&2
+            exit 1
+          fi
+          if [ "$GATEWAY_MAX_SECONDS" -gt 20400 ]; then
+            echo "GATEWAY_MAX_SECONDS=$GATEWAY_MAX_SECONDS leaves no room for setup and the final state save inside the 6-hour job timeout; use 20400 or less." >&2
+            exit 1
+          fi
+          echo "gateway block: ${GATEWAY_MAX_SECONDS}s"
+
       - name: Checkout public repo
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

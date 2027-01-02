@@ -27,15 +27,35 @@ cd "$STATE_DIR"
 git config user.name "hermes-state-bot"
 git config user.email "hermes-state-bot@users.noreply.github.com"
 
-# Rebase onto the latest remote so periodic snapshots do not reject the push.
-git fetch origin main
-git rebase origin/main 2>/dev/null || git reset --hard origin/main
+# Use the remote's default branch instead of assuming "main".
+STATE_BRANCH="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)"
+if [ -z "${STATE_BRANCH:-}" ]; then
+  for candidate in main master; do
+    if git show-ref --verify --quiet "refs/remotes/origin/$candidate"; then
+      STATE_BRANCH="$candidate"
+      break
+    fi
+  done
+fi
+if [ -z "${STATE_BRANCH:-}" ]; then
+  echo "unable to determine the state repo branch" >&2
+  exit 1
+fi
 
+git fetch origin "$STATE_BRANCH"
+
+# Stage and commit before rebasing: rebasing a dirty tree fails, and the old
+# reset --hard fallback discarded the freshly copied snapshot.
 git add -A -- . ':(exclude).save.lock'
 if git diff --cached --quiet; then
   echo "No state changes."
   exit 0
 fi
-
 git commit -m "chore: state snapshot $(date -u +%Y%m%dT%H%M%SZ)"
+
+if ! git rebase "origin/$STATE_BRANCH"; then
+  git rebase --abort || true
+  echo "could not rebase snapshot onto origin/$STATE_BRANCH; snapshot left local" >&2
+  exit 1
+fi
 git push origin HEAD
