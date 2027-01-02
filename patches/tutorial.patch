@@ -70,7 +70,7 @@ index 4d48b433..7e344070 100644
          src = event.source
 diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutorial.py
 new file mode 100644
-index 00000000..d79b9f44
+index 00000000..c5872c32
 --- /dev/null
 +++ b/gateway/slash_commands_tutorial.py
 @@ -0,0 +1,802 @@
@@ -206,14 +206,24 @@ index 00000000..d79b9f44
 +            await self._tutorial_send(event, chat_id, str(response))
 +
 +    async def _tutorial_manage_connections(self, args: dict[str, Any]) -> dict[str, Any]:
-+        from tools.connectors.gateway import config as gateway_config
-+        from tools.connectors.tool import manage_connections
++        try:
++            from tools.connectors.gateway import config as gateway_config
++            from tools.connectors.tool import manage_connections
 +
-+        raw = await asyncio.to_thread(
-+            manage_connections,
-+            args,
-+            connectors_available=gateway_config.connectors_available,
-+        )
++            raw = await asyncio.to_thread(
++                manage_connections,
++                args,
++                connectors_available=gateway_config.connectors_available,
++            )
++        except Exception as exc:
++            error_type = type(exc).__name__
++            logger.warning("Hermes connection action failed: %s", error_type)
++            return {
++                "error": (
++                    f"Hermes connection action failed ({error_type}). "
++                    "Check /login and the service's connection status, then retry."
++                )
++            }
 +        return _tutorial_response(raw)
 +
 +    async def _tutorial_models_step(self, event: Any, chat_id: str) -> None:
@@ -442,6 +452,7 @@ index 00000000..d79b9f44
 +        env = dict(os.environ)
 +        for name in (
 +            "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
++            "BROWSER",
 +        ):
 +            env.pop(name, None)
 +        home = os.environ.get("HERMES_HOME")
@@ -468,9 +479,6 @@ index 00000000..d79b9f44
 +            os.close(home_fd)
 +        auth_dir = os.path.join(home, "gh-auth")
 +        env["GH_CONFIG_DIR"] = auth_dir
-+        browser = shutil.which("true")
-+        if browser:
-+            env["BROWSER"] = browser
 +        return gh, env
 +
 +    async def _tutorial_github_cli_fallback(self, event: Any, chat_id: str) -> None:
@@ -510,7 +518,8 @@ index 00000000..d79b9f44
 +            if chat_id in active:
 +                await self._tutorial_send(
 +                    event, chat_id,
-+                    "طلب تسجيل دخول GitHub قيد الانتظار بالفعل. أكمل الرمز الذي أرسلته لك أو انتظر انتهاءه.",
++                    "طلب تسجيل دخول GitHub ما زال قيد التهيئة. لم أتأكد بعد من إرسال رمز الجهاز؛ "
++                    "انتظر رسالة الرمز أو أعد المحاولة بعد انتهاء الطلب الحالي.",
 +                )
 +                return
 +            active.add(chat_id)
@@ -571,7 +580,10 @@ index 00000000..d79b9f44
 +        try:
 +            master_fd, slave_fd = pty.openpty()
 +            process = subprocess.Popen(
-+                [gh, "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"],
++                [
++                    gh, "auth", "login", "--hostname", "github.com",
++                    "--git-protocol", "https", "--web", "--clipboard=false",
++                ],
 +                stdin=slave_fd,
 +                stdout=slave_fd,
 +                stderr=slave_fd,
@@ -584,6 +596,7 @@ index 00000000..d79b9f44
 +            output = ""
 +            code_sent = False
 +            deadline = time.monotonic() + 15 * 60
++            code_deadline = time.monotonic() + 60
 +            while time.monotonic() < deadline:
 +                readable, _, _ = select.select([master_fd], [], [], 0.5)
 +                if readable:
@@ -601,8 +614,12 @@ index 00000000..d79b9f44
 +                                "وافق على GitHub CLI هناك فقط؛ لا ترسل الرمز أو كلمة المرور في هذه المحادثة."
 +                            )
 +                            code_sent = True
++                            logger.info("GitHub CLI device code received for chat %s", chat_id)
 +                            os.write(master_fd, b"\n")
 +                if process.poll() is not None:
++                    break
++                if not code_sent and time.monotonic() >= code_deadline:
++                    logger.warning("GitHub CLI did not produce a device code for chat %s", chat_id)
 +                    break
 +            if process.poll() is None:
 +                process.terminate()

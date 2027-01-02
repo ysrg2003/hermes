@@ -210,6 +210,14 @@ def main() -> int:
         assert native_result["connectors"][0]["connector"] == "gmail"
         assert connector_tool.manage_connections.call_args.args[0] == {"action": "status", "kind": "hosted"}
         assert connector_tool.manage_connections.call_args.kwargs["connectors_available"] is available
+        connector_tool.manage_connections.side_effect = RuntimeError("simulated connector failure")
+        connection_error = _run(GatewayTutorialCommandsMixin._tutorial_manage_connections(
+            runner, {"action": "status", "kind": "hosted"}
+        ))
+        assert connection_error["error"].startswith(
+            "Hermes connection action failed (RuntimeError)."
+        )
+        assert "simulated connector failure" not in connection_error["error"]
 
         # When Hermes has no GitHub connector, use the registered official CLI alternative.
         runner.adapter = _TutorialAdapter()
@@ -260,6 +268,7 @@ def main() -> int:
             gh, gh_env = GatewayTutorialCommandsMixin._tutorial_github_cli_env()
         assert gh
         assert "GH_TOKEN" not in gh_env and "GITHUB_TOKEN" not in gh_env
+        assert "BROWSER" not in gh_env
         assert gh_env["GH_CONFIG_DIR"] == str(Path(temp.name, "gh-auth"))
         assert stat.S_IMODE(Path(temp.name, "gh-auth").stat().st_mode) == 0o700
 
@@ -293,6 +302,7 @@ def main() -> int:
             "#!/usr/bin/env python3\n"
             "import os, sys, time\n"
             "if sys.argv[1:3] == ['auth', 'login']:\n"
+            " if '--clipboard=false' not in sys.argv: sys.exit(9)\n"
             " print('Your one-time code is: ABCD-EFGH', flush=True)\n"
             " sys.stdin.readline()\n"
             " open(os.environ['GITHUB_AUTH_MARKER'], 'w').close()\n"
@@ -323,6 +333,24 @@ def main() -> int:
 
         _run(run_fake_github_auth())
         del runner._tutorial_next_account_step
+
+        runner.adapter = _TutorialAdapter()
+        runner._tutorial_github_auth_lock = __import__("threading").Lock()
+        runner._tutorial_github_auth_active = {_Source.chat_id}
+        with mock.patch.object(
+            GatewayTutorialCommandsMixin, "_tutorial_github_cli_env",
+            return_value=(str(fake_gh), gh_env),
+        ), mock.patch.object(
+            GatewayTutorialCommandsMixin, "_tutorial_github_cli_identity",
+            return_value=None,
+        ):
+            _run(GatewayTutorialCommandsMixin._tutorial_github_cli_fallback.__get__(
+                runner, GatewayTutorialCommandsMixin
+            )(_Event("/github"), _Source.chat_id))
+        assert any("لم أتأكد بعد من إرسال رمز الجهاز" in text for _, text in runner.adapter.messages)
+        assert not any("أكمل الرمز الذي أرسلته لك" in text for _, text in runner.adapter.messages)
+        del runner._tutorial_github_auth_lock
+        del runner._tutorial_github_auth_active
 
         # The guide advances only after login is verified and uses Hermes' hosted OAuth connectors.
         runner.adapter = _TutorialAdapter()

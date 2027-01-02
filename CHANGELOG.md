@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — reliable service connection setup
+
+- Make GitHub CLI device authorization headless-safe, explicitly deliver its device code, and fail visibly when no code arrives within 60 seconds instead of leaving a stale pending request.
+- Report thrown or unavailable hosted-connection tool errors without exposing internal exception details; do not tell users that a code was sent unless it was received.
+
 ## Unreleased — free-model quota and credential audit
 
 - Record whether each provider requires an API key, separate OAuth, published quota/reset windows, and provider-specific 429 handling guidance.
