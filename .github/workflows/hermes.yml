@@ -10,7 +10,7 @@ on:
       max_seconds:
         description: "Gateway block seconds (default 19800)"
         required: false
-        default: "19800"
+        default: "6600"
       chain:
         description: "Chain another run after this one"
         required: false
@@ -56,6 +56,37 @@ jobs:
   verify-telegram:
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Google AI Mode trial provider
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GAIM_REPO_TOKEN }}
+          GAIM_API_KEY: ${{ secrets.GAIM_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ] || [ -z "${GAIM_API_KEY:-}" ]; then
+            echo "GAIM secrets not set; skipping the trial provider."
+            exit 0
+          fi
+          MINUTES=115
+          RUN_ID=$(gh workflow run try-model -R ysrg2003/google-ai-model -f minutes=$MINUTES -f login=true --json databaseId --jq .databaseId)
+          echo "Started try-model run $RUN_ID"
+          URL=""
+          for _ in $(seq 1 90); do
+            LOG=$(gh run view "$RUN_ID" -R ysrg2003/google-ai-model --log 2>/dev/null || true)
+            URL=$(printf '%s' "$LOG" | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com/v1' | head -1 || true)
+            [ -n "$URL" ] && break
+            sleep 10
+          done
+          if [ -z "$URL" ]; then
+            echo "::warning::Could not read the trial Base URL; continuing with the free catalog."
+            exit 0
+          fi
+          echo "GAIM_BASE_URL=$URL" >> "$GITHUB_ENV"
+          printf 'GAIM_API_KEY=%s' "$GAIM_API_KEY" >> "$GITHUB_ENV"
+          echo >> "$GITHUB_ENV"
+          python3 scripts/configure_gaim_provider.py --config "$HERMES_HOME/config.yaml" --base-url "$URL" --model google-ai-mode
+          echo "Configured the gaim custom provider: $URL"
+
       - name: Sanitize Telegram token
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -379,7 +410,7 @@ jobs:
           gh api repos/${{ github.repository }}/dispatches \
             --method POST \
             -f event_type=hermes-agent \
-            -f client_payload[max_seconds]=19800 \
+            -f client_payload[max_seconds]=${{ env.GATEWAY_MAX_SECONDS }} \
             -f client_payload[chain]=true
         env:
           GH_TOKEN: ${{ github.token }}
