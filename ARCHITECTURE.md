@@ -16,6 +16,16 @@ The workflow's job timeout is six hours, while the default gateway block is 19,8
 
 The runner's native Linux environment is the execution host for Hermes terminal, process-management, and filesystem tools. Hermes can therefore work with the checked-out repository and other runner-visible paths during the gateway block. The hosted runner is disposable; only files in the configured private state snapshot survive between jobs. Optional/provider-specific integrations may still require their own credentials, dependencies, or platform support.
 
+### Gateway supervisor behavior
+
+`scripts/gateway_loop.py` is a supervising loop, not a daemon:
+
+- Reads `HERMES_HOME`, `STATE_DIR`, `WORKSPACE`, `HERMES_BIN`, `GATEWAY_MAX_SECONDS` (default 19,800), `GATEWAY_POLL_SECONDS` (30), and `STATE_SAVE_SECONDS` (300). The workflow passes the block budget through `GATEWAY_MAX_SECONDS`.
+- Starts `hermes gateway run --accept-hooks --external-supervisor` with `WORKSPACE` as the working directory and the full process environment; stdout/stderr append to `$STATE_DIR/logs/gateway.log`.
+- Waits 20 seconds after each gateway start before sending one startup notice (Arabic/English text that mentions `/tutorial`), then never sends it again for that process.
+- On gateway exit, restarts it up to three times; a fourth exit returns 1. When the time budget is reached it sends SIGTERM, waits up to 30 seconds, then kills the process and returns 0. A missing workspace returns 2 before starting.
+- Every `STATE_SAVE_SECONDS` it calls `scripts/save_hermes_state.sh` (without `INCLUDE_BROWSER_PROFILE`); the workflow's final save step includes the browser profile with `INCLUDE_BROWSER_PROFILE=1`.
+
 ## Components and responsibilities
 
 ### Workflows
@@ -108,7 +118,59 @@ The active `gateway_loop.py` launches Hermes with a copy of its process environm
 
 ### Legacy polling runner
 
-`scripts/run_agent.py` is an alternative runner, not part of the current `hermes.yml` path. It reads Telegram updates into `state/telegram-state.json`, tracks per-message task metadata, retries failed messages, and invokes Hermes one-shot commands. Its `session_key` helper computes model/provider-scoped identifiers for message/job logging, but `run_hermes` does not pass that value as a CLI session option. It also reads enabled `jobs/*.json` files, evaluates cron schedules, runs at most one due job per cycle, and writes job state/output under the state directory. `config/allowed_chat_id` is its fallback allowlist source. Use one runtime per bot token to avoid competing Telegram consumers.
+`scripts/run_agent.py` is an alternative runner, not part of the current `hermes.yml` path. It reads Telegram updates into `state/telegram-state.json`, tracks per-message task metadata, retries failed messages, and invokes Hermes one-shot commands. Its `session_key` helper computes a model/provider-scoped identifier that `run_hermes` logs, but `run_hermes` never passes that value (or its own `session` argument) to the CLI, so each message/job runs as a fresh one-shot process and no session is resumed. It also reads enabled `jobs/*.json` files, evaluates cron schedules, runs at most one due job per cycle, and writes job state/output under the state directory. `config/allowed_chat_id` is its fallback allowlist source. Use one runtime per bot token to avoid competing Telegram consumers.
+
+## Verification
+
+Four levels, from offline to deployed:
+
+1. **Offline policy suite** — `python3 scripts/test_free_models.py` (24 tests,
+   standard-library mocks and temporary files). Covers pricing/policy filters,
+   provider discovery rules, 36-hour freshness, credential-aware selection,
+   Cloudflare eligibility fail-closed, rate-limit header retention, selector/
+   configurator output, and report rendering.
+2. **Patched-runtime smoke checks** — run inside the workflow after the pinned
+   checkout and patches are applied, in this order:
+   - `hermes --run-module verify_free_catalog` with `VERIFY_FREE_UNIT=1` (fixture
+     catalog) then without it (real config/catalog). Unit mode checks
+     `filter_provider_rows` / `merge_catalog_picker_providers` and Nous retention;
+     integration mode checks the `free-kilocode` custom provider, its empty
+     Authorization header, picker rows, and that only usable models leak in.
+   - `hermes --run-module verify_api_keys` in a temporary `HERMES_HOME`: command
+     and menu registration (including the 60-slot Telegram menu), busy/idle
+     command paths, tutorial/guide/start routing, `/key` and `/vault` pending
+     capture and one-turn rules, the `secrets` toolset owning the vault and
+     provider-key tools, and credential-aware picker filtering.
+   These modules are copied into the install and run with `hermes --run-module`;
+   they are not standalone imports of this repository.
+3. **Manual operator checks** — `Hermes Preflight` (installation, browser, state
+   repo, Kilo selection) and `Browser Profile Persistence Test` (marker written
+   in one job, read back after a state restore). `Nous OAuth Login` refreshes
+   `auth.json` in the private state repo.
+4. **Deployment** — the `Hermes Agent` workflow order: install/patch → smoke
+   checks → toolchain → restore state → keys → toolsets → context/prompt →
+   browser profile → catalog refresh/configure → `/model` verification →
+   model pick → Telegram config → identity/toolset checks → gateway → final
+   save (browser included) → optional chained dispatch.
+
+Known caveats: preflight currently asserts an older `verification_method` string
+than the catalog generator writes (see `AGENTS.md` → Known issues), so a fresh
+preflight can fail after selecting a valid model. A catalog with zero verified
+models also makes `scripts/free_model.py` exit nonzero and stops the run; the
+workflow's `if: always()` final save still executes.
+
+## Documentation maintenance
+
+- `AGENTS.md` is the `/init` artifact and the source of agent rules; keep its
+  function-level map and invariants aligned with the code.
+- `ARCHITECTURE.md` is the component/data-flow reference; update it when a
+  workflow, persistence path, credential, provider, or patch integration changes.
+- `README.md` is operator-facing: setup, secrets/variables, free-model behavior,
+  vault usage, legacy jobs, updating Hermes, and security.
+- `free-models.json` and `free-model-catalog.md` are generated; never hand-edit.
+- Add a `CHANGELOG.md` entry under `Unreleased` for any user-visible behavior.
+- Update both `scripts/run_agent.py` and `run_agent_current.py` together; they
+  are byte-identical.
 
 ## Validation and operator entry points
 

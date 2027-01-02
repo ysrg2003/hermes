@@ -36,6 +36,34 @@ The active gateway is Hermes's native gateway, not `scripts/run_agent.py`. The l
 
 The gateway runs directly on the Ubuntu GitHub-hosted runner. Its Hermes Telegram tool bundle includes native terminal/process and file tools; the gateway is launched with the repository as its working directory, so those tools can inspect and operate on the checked-out workspace when the task needs it. This is the runner's temporary Linux environment, not a persistent VM: installed packages and other machine changes disappear at the end of the job, while only explicitly saved Hermes state survives. Provider-specific or platform-gated integrations still require their relevant credentials, dependencies, and configuration.
 
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `.github/workflows/hermes.yml` | Active gateway deployment: install/patch Hermes, restore state, configure catalog/model/Telegram, run the gateway, save state, optionally chain the next block. |
+| `.github/workflows/free_models.yml` | Daily/manual catalog refresh: offline tests, `free_models.py`, report rendering, commit/publish. |
+| `.github/workflows/hermes_preflight.yml` | Manual pre-deploy check: install/browser/state readiness and live-verified Kilo selection. |
+| `.github/workflows/login-nous.yml` | Manual Nous OAuth login that stores `auth.json` in the private state repo. |
+| `.github/workflows/browser_persist_test.yml` | Manual cross-job Chromium profile persistence test. |
+| `.github/workflows/keepalive.yml` | Monthly commit that prevents GitHub from disabling scheduled workflows. |
+| `scripts/gateway_loop.py` | Supervisor for the active gateway: restart, startup notice, periodic saves, block budget. |
+| `scripts/save_hermes_state.sh` | Snapshot/commit/push of Hermes home into the private state repo. |
+| `scripts/free_models.py` | Live catalog generator: discovery, provider policy metadata, and per-model verification. |
+| `scripts/configure_free_catalog.py` | Writes verified free custom providers into `config.yaml` and hides other built-ins (keeping Nous Portal). |
+| `scripts/free_model.py` | Picks the preferred verified model or validates a pinned catalog ID. |
+| `scripts/render_free_catalog.py` | Renders `free-models.json` as `free-model-catalog.md`. |
+| `scripts/verify_free_catalog.py`, `scripts/verify_api_keys.py` | Smoke checks run against the patched Hermes install in the workflow. |
+| `scripts/run_agent.py` + `run_agent_current.py` | Legacy Telegram polling runner (not called by the active workflow). |
+| `plugins/context-policy/` | Optional 60% context reminder; Hermes native compression/rotation owns actual context management. |
+| `prompts/agent_prompt.md` | Agent secrets/vault policy (what to store, what not to ask for). |
+| `patches/*.patch` | Patches applied to the pinned upstream Hermes checkout on every run. |
+| `free-models.json`, `free-model-catalog.md` | Generated catalog data and its human report. Never hand-edit. |
+| `jobs/example.json`, `config/allowed_chat_id` | Legacy runner job schema and allowlist examples. |
+
+See [AGENTS.md](AGENTS.md) for the agent-facing rules and `/init` regeneration
+procedure, and [ARCHITECTURE.md](ARCHITECTURE.md) for the full component,
+function-level, data-flow, and trust-boundary map.
+
 ## Database
 
 The durable database is the private companion repository `ysrg2003/hermes-state`, not Supabase. Every run checks out that repo and restores Hermes files such as `config.yaml`, `state.db`, `sessions/`, `skills/`, `memory/`, `memories/`, `auth.json`, `vault/`, `.env`, and the persistent Chromium `browser-profile`, then saves them back. During a gateway block the non-browser state is pushed every 5 minutes; the final snapshot after the gateway stops also includes `browser-profile`, so cookies/logins and browser session survive between blocks. Keep `hermes-state` private: it contains chat history, sessions, logs, and browser cookies.
@@ -153,6 +181,51 @@ By default, the active workflow prefers `nvidia/nemotron-3-ultra-550b-a55b:free`
 ## Updating Hermes
 
 The active workflow pins Hermes with `HERMES_COMMIT` in `.github/workflows/hermes.yml` and applies `patches/free-models.patch`, `patches/api-keys.patch`, `patches/tutorial.patch`, and `patches/pending-pre-admission.patch` to that upstream revision on each run. To upgrade, change the commit deliberately and verify that the applied patches and smoke checks still work. Free models and Hermes releases can change; check `hermes model` and the release notes.
+
+## Refreshing the catalog
+
+`Free Model Catalog` (`.github/workflows/free_models.yml`, daily 03:00 UTC or
+manual) runs the offline suite, then `scripts/free_models.py --output
+free-models.json`, then `scripts/render_free_catalog.py`. It commits and pushes
+only when the two generated files change.
+
+A provider fetch error makes `free_models.py` exit nonzero after writing the
+current verified subset. The publishing workflow stops before rendering/committing,
+so the checked-in snapshot stays unchanged; the `Hermes Agent` runtime step
+tolerates the nonzero exit and continues with whatever verified subset was
+written. `configure_free_catalog.py` and `free_model.py` both refuse catalogs
+older than 36 hours, so a stale snapshot cannot silently select a model.
+
+## Verification
+
+Offline, no network:
+
+```bash
+python3 scripts/test_free_models.py
+```
+
+Patched-runtime checks (run in the workflow after the pinned Hermes checkout and
+patches are applied; they need Hermes internals, so they are not standalone
+imports):
+
+- `verify_free_catalog` — fixture mode (`VERIFY_FREE_UNIT=1`) checks the `/model`
+  filter/merge helpers and Nous Portal retention; integration mode checks the
+  `free-kilocode` custom provider, its empty `Authorization` header (Kilo must
+  stay anonymous), picker rows, and that only usable models appear.
+- `verify_api_keys` — command/menu registration (including the 60-slot Telegram
+  menu), busy/idle commands, tutorial/guide/start routing, `/key` and `/vault`
+  pending capture and one-turn rules, the dedicated `secrets` toolset owning the
+  vault/provider-key tools, and credential-aware `/model` filtering.
+
+Manual checks: **Hermes Preflight** (install/browser/state repo/Kilo selection)
+and **Browser Profile Persistence Test** (marker written in one job, read back
+after a state restore). `Nous OAuth Login` refreshes `auth.json`.
+
+Known caveats: preflight asserts an older `verification_method` string than the
+generator writes, so it can fail after selecting a valid model (see
+[AGENTS.md](AGENTS.md) → Known issues). A catalog with zero verified models makes
+`free_model.py` exit nonzero and stops the run; the workflow's `if: always()`
+final save still executes.
 
 ## Security notes
 
