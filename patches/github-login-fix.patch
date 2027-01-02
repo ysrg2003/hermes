@@ -19,7 +19,23 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
          )
          loop = asyncio.get_running_loop()
          worker = threading.Thread(
-@@ -533,9 +533,11 @@
+@@ -519,6 +519,7 @@
+             slave_fd = None
+             output = ""
+             code_sent = False
++            prompt_handled = False
+             deadline = time.monotonic() + 15 * 60
+             code_deadline = time.monotonic() + 60
+             while time.monotonic() < deadline:
+@@ -529,13 +530,19 @@
+                     except OSError:
+                         break
+                     output = (output + _ANSI_ESCAPE.sub("", chunk))[-8192:]
++                    if not prompt_handled and ("How would you like to proceed?" in output or "Use arrows to move" in output):
++                        os.write(master_fd, (chr(27) + "[B") + chr(13))
++                        prompt_handled = True
++                        logger.info("Answered gh credential-helper prompt for chat %s", chat_id)
+                     if not code_sent:
                          code = _DEVICE_CODE.search(output)
                          if code:
                              send(
@@ -34,7 +50,7 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
                              )
                              code_sent = True
                              logger.info("GitHub CLI device code received for chat %s", chat_id)
-@@ -561,8 +563,8 @@
+@@ -561,8 +568,7 @@
                  future.result(timeout=60)
              elif not code_sent:
                  send(
