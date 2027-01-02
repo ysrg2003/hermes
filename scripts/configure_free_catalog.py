@@ -17,7 +17,6 @@ ENDPOINTS = {
         "name": "free-kilocode",
         "base_url": "https://ai-gateway.kilo.ai/api/v1",
         "api_key_env": None,
-        "extra_headers": {"Authorization": ""},
     },
     "openrouter": {
         "name": "free-openrouter",

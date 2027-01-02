@@ -85,8 +85,8 @@ def main() -> int:
     )
     if kilo_entry:
         assert kilo_entry.get("base_url") == "https://ai-gateway.kilo.ai/api/v1", kilo_entry
-        assert kilo_entry.get("extra_headers") == {"Authorization": ""}, (
-            "Kilo must override Hermes' no-key placeholder so the gateway receives an anonymous request"
+        assert kilo_entry.get("extra_headers") in (None, {}), (
+            "Kilo must not inject an Authorization header; an empty value is still sent and Kilo returns 401"
         )
         import httpx
         from openai import OpenAI
@@ -121,8 +121,8 @@ def main() -> int:
                     messages=[{"role": "user", "content": "Reply OK"}],
                     max_tokens=1,
                 )
-        assert not seen.get("authorization"), (
-            "Hermes main-agent runtime sent Authorization to Kilo; the anonymous route must omit it"
+        assert seen.get("authorization") is None, (
+            "Hermes main-agent Kilo request sent an Authorization header to Kilo; the anonymous route must omit it"
         )
         print("Hermes main-agent Kilo request omits Authorization")
     excluded = (cfg.get("model_catalog") or {}).get("excluded_providers") or []

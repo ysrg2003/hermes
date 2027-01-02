@@ -134,8 +134,7 @@ Four levels, from offline to deployed:
    - `hermes --run-module verify_free_catalog` with `VERIFY_FREE_UNIT=1` (fixture
      catalog) then without it (real config/catalog). Unit mode checks
      `filter_provider_rows` / `merge_catalog_picker_providers` and Nous retention;
-     integration mode checks the `free-kilocode` custom provider, its empty
-     Authorization header, picker rows, and that only usable models leak in.
+     integration mode checks the `free-kilocode` custom provider sends no `Authorization` header (an empty value is still sent and returns 401), picker rows, and that only usable models leak in.
    - `hermes --run-module verify_api_keys` in a temporary `HERMES_HOME`: command
      and menu registration (including the 60-slot Telegram menu), busy/idle
      command paths, tutorial/guide/start routing, `/key` and `/vault` pending
