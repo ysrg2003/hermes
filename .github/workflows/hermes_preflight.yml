@@ -85,5 +85,5 @@ jobs:
         run: |
           set -euo pipefail
           echo "Hermes: $(hermes --version)"
-          echo "Pinned model: $PIN_MODEL"
+          echo "Pinned model: ${PIN_MODEL:-none}"
           echo "State repo: ysrg2003/hermes-state (durable database)"
