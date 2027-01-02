@@ -40,8 +40,7 @@ diff --git a/gateway/slash_commands_tutorial.py b/gateway/slash_commands_tutoria
                  send(
 -                    "لم أتمكن من بدء تدفق تسجيل الدخول أو استلام رمز الجهاز. "
 -                    "تحقق من توفر GitHub CLI ثم أعد فتح /guide."
-+                    "لم يظهر رمز الجهاز من GitHub CLI. تحقق أن GitHub CLI مثبت وحديث "
-+                    "(`gh --version`)، ثم أعد فتح /guide. إذا تكرر نفس الخطأ، استخدم /github."
++                    "لم يظهر رمز واضح في مخرج GitHub CLI. آخر ما طبعته: " + output[-800:] + " تحقق من `gh --version` وأعد /guide أو استخدم /github."
                  )
              else:
                  send(
